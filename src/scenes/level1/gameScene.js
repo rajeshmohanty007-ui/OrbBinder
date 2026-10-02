@@ -25,6 +25,7 @@ export default class GameScene extends Phaser.Scene {
         this.load.spritesheet('pyroSrt', '/src/assets/sprites/pyroStart.png', { frameWidth: 64, frameHeight: 64 });
         this.load.spritesheet('pyroMid', '/src/assets/sprites/pyroMid.png', { frameWidth: 64, frameHeight: 64 });
         this.load.spritesheet('pyroEnd', '/src/assets/sprites/pyroEnd.png', { frameWidth: 64, frameHeight: 64 });
+        this.load.spritesheet('poisonBall', '/src/assets/sprites/PoisonBall.png', { frameWidth: 32, frameHeight: 32 });
     }
     async beamFire() {
 
@@ -77,8 +78,14 @@ export default class GameScene extends Phaser.Scene {
         this.anims.create({
             key: 'creeper-attack',
             frames: this.anims.generateFrameNumbers('creeper', { start: 3, end: 11 }),
-            frameRate: 5,
+            frameRate: 8,
             repeat: 0
+        })
+        this.anims.create({
+            key: 'poisonBall',
+            frames: this.anims.generateFrameNumbers('poisonBall', { start: 0, end: 4 }),
+            frameRate: 10,
+            repeat: -1
         })
         registerBeamAnimations(this);
     }
@@ -162,12 +169,13 @@ export default class GameScene extends Phaser.Scene {
             this.resetCamera();
         })
         this.enemyReact = new EnemyReact(this);
-        BeamScene.events.on('Enemy-turn', () => {
+        BeamScene.events.on('Enemy-turn', async () => {
             if (!this.enemy1.active) {
                 this.scene.sleep('BeamScene');
                 return;
             }
             this.scene.sleep('BeamScene');
+            await delay(500);
             this.enemyReact.Attack(this.enemy1);
         })
         this.events.on('enemy-attack-over', () => {

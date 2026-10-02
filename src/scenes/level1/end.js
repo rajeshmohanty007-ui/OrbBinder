@@ -1,16 +1,65 @@
 import Phaser from "phaser";
 export default class EndScene extends Phaser.Scene {
-    constructor(){
+    constructor() {
         super('EndScene');
     }
-    init(status){
+    init(status) {
         this.end = status;
     }
-    preload(){}
-    create(){
-        this.bg = this.add.rectangle(0, 0, 960, 540, 0x00002f);
-        this.bg.setOrigin(0,0);
+    preload() { }
+    goToStart() {
+        this.scene.stop('GameScene');
+        this.scene.stop('uiScene');
+        this.scene.stop('BeamScene');
+        this.scene.start('StartScene');
+    }
+    win() {
+        this.shade = this.add.rectangle(480, 270, 960, 540, 0x000000, 0.6);
+        this.panel = this.add.rectangle(480, 270, 500, 250, 0x4f4fff);
+        this.panel.setOrigin(0.5);
 
-        this.endText = this.add.text(480, 270, this.end, {fontSize: 32});
+        this.title = this.add.text(480, 220, 'LEVEL CLEARED', { fontSize: 32, fontStyle: 'bold' });
+        this.title.setOrigin(0.5);
+
+        this.restart = this.add.rectangle(480, 320, 460, 50, 0x44ff44);
+        this.restart.setOrigin(0.5);
+        this.restart.setInteractive({ useHandCursor: true });
+        this.restart.on('pointerdown', () => {
+            this.goToStart();
+        });
+        this.back = this.add.text(480, 320, 'Back to Menu', { fontSize: 32, color: '#000000' });
+        this.back.setOrigin(0.5);
+        this.back.setInteractive({ useHandCursor: true });
+        this.back.on('pointerdown', () => {
+            this.goToStart();
+        });
+    }
+    lose() {
+        this.shade = this.add.rectangle(480, 270, 960, 540, 0x000000, 0.6);
+        this.panel = this.add.rectangle(480, 270, 500, 250, 0xff0000);
+        this.panel.setOrigin(0.5);
+
+        this.title = this.add.text(480, 220, 'GAME OVER', { fontSize: 32, fontStyle: 'bold' });
+        this.title.setOrigin(0.5);
+
+        this.restart = this.add.rectangle(480, 320, 460, 50, 0xff4444);
+        this.restart.setOrigin(0.5);
+        this.restart.setInteractive({ useHandCursor: true });
+        this.restart.on('pointerdown', () => {
+            this.goToStart();
+        });
+        this.back = this.add.text(480, 320, 'Back to Menu', { fontSize: 32, color: '#ffffff' });
+        this.back.setOrigin(0.5);
+        this.back.setInteractive({ useHandCursor: true });
+        this.back.on('pointerdown', () => {
+            this.goToStart();
+        });
+    }
+    create() {
+        if (this.end === 'win') {
+            this.win();
+        } else {
+            this.lose();
+        }
     }
 }

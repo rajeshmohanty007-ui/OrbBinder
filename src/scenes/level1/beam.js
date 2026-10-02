@@ -65,12 +65,16 @@ export default class BeamScene extends Phaser.Scene {
             gameScene.enemy1.destroy();
             this.coinCount += 60;
             if (this.coinCount >= 100) {
+                this.scene.pause('GameScene');
+                this.scene.pause('uiScene');
                 this.scene.start('EndScene', "win");
+                return;
             }
             this.events.emit('scene-over', this.coinCount);
             this.scene.stop('BeamScene');
         }
         else {
+            await delay(500);
             this.events.emit('Enemy-turn');
         }
 

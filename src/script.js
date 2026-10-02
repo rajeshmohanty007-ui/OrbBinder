@@ -2,7 +2,6 @@ import StartScene from "./scenes/start.js"
 import LevelsScene from "./scenes/levels.js";
 import GameScene from "./scenes/level1/gameScene.js";
 import Level2Scene from "./scenes/level2/level2Scene.js";
-import Transition from "./scenes/level1/transition.js";
 import BeamScene from "./scenes/level1/beam.js";
 import EnemyReactScene from "./scenes/level1/EnemyReact.js";
 import EndScene from "./scenes/level1/end.js";
@@ -29,7 +28,6 @@ const config = {
         GameScene,
         Level2Scene,
         uiScene,
-        Transition,
         BeamScene,
         EnemyReactScene,
         EndScene,

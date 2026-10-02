@@ -113,6 +113,14 @@ export default class uiScene extends Phaser.Scene {
             this.spcounter.setValue(this.playerStatus.shield, 1900);
             this.statusSystem.updatePlayerStatus(this.playerStatus.status);
             this.statusSystem.updateEnemyStatus(this.enemyStatus.status);
+            if (this.playerStatus.health <= 0) {
+                this.time.delayedCall(1000, () => {
+                    this.scene.pause('GameScene');
+                    this.scene.stop('BeamScene');
+                    this.scene.pause('uiScene');
+                    this.scene.start('EndScene', 'lose');
+                });
+            }
         })
     }
     update() {

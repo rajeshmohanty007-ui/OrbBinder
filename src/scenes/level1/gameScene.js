@@ -26,6 +26,7 @@ export default class GameScene extends Phaser.Scene {
         this.load.spritesheet('pyroMid', '/src/assets/sprites/pyroMid.png', { frameWidth: 64, frameHeight: 64 });
         this.load.spritesheet('pyroEnd', '/src/assets/sprites/pyroEnd.png', { frameWidth: 64, frameHeight: 64 });
         this.load.spritesheet('poisonBall', '/src/assets/sprites/PoisonBall.png', { frameWidth: 32, frameHeight: 32 });
+        this.load.spritesheet('particles2', '/src/assets/sprites/Particles.png', { frameWidth: 8, frameHeight: 8 });
     }
     async beamFire() {
 

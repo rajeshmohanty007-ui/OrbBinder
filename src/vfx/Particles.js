@@ -51,4 +51,19 @@ export default class Particles {
         ambientParticles.setDepth(3);           // Set depth between background and hero
 
     }
+    burnfx(x, y) {
+        const emitter = this.scene.add.particles(x, y, 'particles2', {
+            frame: 0,
+            speed: 100,
+            scale: 0.2,
+            lifespan: 500,
+            quantity: 20,
+            blendMode: 'ADD',
+        });
+        emitter.setDepth(15);
+        emitter.emitParticle(10);
+        setTimeout(() => {
+            emitter.destroy();
+        }, 500);
+    }
 }

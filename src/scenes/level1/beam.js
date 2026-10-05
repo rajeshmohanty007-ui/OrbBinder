@@ -9,6 +9,7 @@ import Shop from "../../components/Shop";
 import PartRender from "../../systems/partRender";
 import MessageSystem from "../../utils/MessegeSystem";
 import TextBubbleVfx from "../../vfx/TextBubbleVfx";
+import Timer from "../../components/timer";
 
 
 export default class BeamScene extends Phaser.Scene {
@@ -31,7 +32,6 @@ export default class BeamScene extends Phaser.Scene {
 
     clearBeam() {
         Object.keys(this.beam).forEach(key => this.beam[key] = null);
-        this.beamAnimationRunning = false;
         this.midContainer.removeAll(true);
     }
     async damageHandler() {
@@ -44,10 +44,14 @@ export default class BeamScene extends Phaser.Scene {
 
         await status(this.playerStatus, this.enemyStatus, this.beam.core, this.beam.particle);
         this.events.emit('enemy-damaged', { ...this.enemyStatus });
+        const feedLog = {
+            hpdamage: Math.round(damage - shDamage),
+            spdamage: Math.round(shDamage),
+        }
+        this.events.emit('enemy-feed', feedLog);
     }
 
     async beamAnimation() {
-        this.beamAnimationRunning = true;
         const GameScene = this.scene.get('GameScene');
         if (!GameScene) return;
 
@@ -90,6 +94,7 @@ export default class BeamScene extends Phaser.Scene {
         this.shop = new Shop(this);
         this.messageSystem = new MessageSystem(this);
         this.textBubbleVfx = new TextBubbleVfx(this);
+        this.timer = new Timer(this, 200, 530, 100, 10, 8000, 0xff0000);
 
         this.events.emit('enemy-arrived', {
             maxHP: 300,
@@ -121,9 +126,6 @@ export default class BeamScene extends Phaser.Scene {
             status: [],
             element: null
         };
-        // initiating Booleans
-        this.enemyDead = true;
-        this.beamAnimationRunning = false;
 
         // Beam maker logic
         this.beamMakerBG = this.add.rectangle(9.6, 10.8, 124.8, 124.8, 0x000000, 1).setOrigin(0, 0);
@@ -163,11 +165,20 @@ export default class BeamScene extends Phaser.Scene {
         this.partRender.refreshParticle(this.particles);
         this.partRender.refreshRing();
 
-    }
-    update() {
-        if (!this.beamAnimationRunning && this.beam.core && this.beam.particle && this.beam.ring) {
-            this.beamAnimationRunning = true;
+        this.fireBeamBtn = this.add.text(120, 500, "Fire Beam", { fontSize: 20, color: '#ffffff', fontFamily: 'ariel', backgroundColor: '#ef6363ff', padding: { x: 10, y: 5 } });
+        this.fireBeamBtn.setInteractive({ useHandCursor: true });
+        this.fireBeamBtn.on('pointerdown', () => {
+            if (!this.beam.core) {
+                this.textBubbleVfx.showText('You cannot fire beam without core', this.fireBeamBtn.x, this.fireBeamBtn.y, 2000, 'ariel', "16px");
+                return;
+            }
             this.beamAnimation();
-        }
+        })
+
+        this.timer.start();
+
+    }
+    update(time, delta) {
+
     }
 }

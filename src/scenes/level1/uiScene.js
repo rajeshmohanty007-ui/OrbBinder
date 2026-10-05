@@ -6,7 +6,8 @@ import status from "../../data/logics/status";
 import InputManager from "../../controls/InputManager";
 import counter from "../../components/counter";
 import { delay } from "../../utils/delay";
-import StatusSystem from "../../systems/statusSystem";
+import StatusSystem from "../../utils/statusManager";
+import FeedText from "../../vfx/feedText";
 
 export default class uiScene extends Phaser.Scene {
     constructor() {
@@ -40,6 +41,8 @@ export default class uiScene extends Phaser.Scene {
         this.spcounter = new counter(this, 50, 135, "SP", 100);
         this.playerStatusBox = this.add.container(50, 120);
         this.enemyStatusBox = this.add.container(672, 110);
+        this.enemyFeed = new FeedText(this, 850, 250);
+        this.playerFeed = new FeedText(this, 10, 150);
 
         this.statusSystem = new StatusSystem(this);
 
@@ -85,8 +88,7 @@ export default class uiScene extends Phaser.Scene {
 
             this.enemyHpCounter.setValue(enemy.health, 1000);
             this.enemySpCounter.setValue(enemy.shield, 1000);
-            this.statusSystem.updateEnemyStatus(enemy.status);
-            this.statusSystem.updatePlayerStatus(this.playerStatus.status);
+            this.statusSystem.updateStatus(this.enemyStatus, this.enemyStatusBox);
         });
 
         BeamScene.events.on('scene-over', (coins) => {
@@ -96,8 +98,8 @@ export default class uiScene extends Phaser.Scene {
             this.EspBar.destroy();
             this.enemyHpCounter.destroy();
             this.enemySpCounter.destroy();
-            this.statusSystem.updateEnemyStatus([]);
-            this.statusSystem.updatePlayerStatus(this.playerStatus.status);
+            this.statusSystem.updateStatus(this.enemyStatus, this.enemyStatusBox);
+            this.statusSystem.updateStatus(this.playerStatus, this.playerStatusBox);
         })
         BeamScene.events.on('core_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount) });
         BeamScene.events.on('particle_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount) });
@@ -111,8 +113,8 @@ export default class uiScene extends Phaser.Scene {
             this.spBar.setSP(this.playerStatus.shield, 1900);
             this.hpcounter.setValue(this.playerStatus.health, 1900);
             this.spcounter.setValue(this.playerStatus.shield, 1900);
-            this.statusSystem.updatePlayerStatus(this.playerStatus.status);
-            this.statusSystem.updateEnemyStatus(this.enemyStatus.status);
+            this.statusSystem.updateStatus(this.playerStatus, this.playerStatusBox);
+            this.statusSystem.updateStatus(this.enemyStatus, this.enemyStatusBox);
             if (this.playerStatus.health <= 0) {
                 this.time.delayedCall(1000, () => {
                     this.scene.pause('GameScene');
@@ -121,6 +123,10 @@ export default class uiScene extends Phaser.Scene {
                     this.scene.start('EndScene', 'lose');
                 });
             }
+        })
+        BeamScene.events.on('enemy-feed', (data) => {
+            if (data.hpdamage > 0) this.enemyFeed.AddDamage("HP -" + data.hpdamage);
+            if (data.spdamage > 0) this.enemyFeed.AddDamage("SP -" + data.spdamage);
         })
     }
     update() {

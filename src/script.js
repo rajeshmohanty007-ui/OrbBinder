@@ -1,12 +1,11 @@
 import StartScene from "./scenes/start.js"
 import LevelsScene from "./scenes/levels.js";
-import GameScene from "./scenes/level1/gameScene.js";
-import Level2Scene from "./scenes/level2/level2Scene.js";
-import BeamScene from "./scenes/level1/beam.js";
-import EnemyReactScene from "./scenes/level1/EnemyReact.js";
-import EndScene from "./scenes/level1/end.js";
-import PauseScene from "./scenes/level1/pause.js";
-import uiScene from "./scenes/level1/uiScene.js";
+import GameScene from "./scenes/gameScene.js";
+import BeamScene from "./scenes/beam.js";
+import EnemyReactScene from "./scenes/EnemyReact.js";
+import EndScene from "./scenes/end.js";
+import uiScene from "./scenes/uiScene.js";
+import PauseScene from "./scenes/pause.js";
 
 const config = {
     type: Phaser.AUTO,
@@ -26,7 +25,6 @@ const config = {
         StartScene,
         LevelsScene,
         GameScene,
-        Level2Scene,
         uiScene,
         BeamScene,
         EnemyReactScene,

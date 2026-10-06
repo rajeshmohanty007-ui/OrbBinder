@@ -1,13 +1,16 @@
 export default class Timer extends Phaser.GameObjects.Graphics {
-    constructor(scene, x, y, width, height, duration, color = 0x000000) {
+    constructor(scene, x, y, width, height, duration, color = 0x000000, onComplete = () => { }) {
         super(scene, { x, y });
         this.scene = scene;
         this.duration = duration;
         this.width = width;
         this.height = height;
         this.color = color;
+        this.onComplete = onComplete;
         this.timer = 0;
         this.running = false;
+
+        this.scene.add.existing(this);
     }
     start() {
         this.running = true;
@@ -18,16 +21,18 @@ export default class Timer extends Phaser.GameObjects.Graphics {
     update(time, delta) {
         if (this.running) {
             this.timer += delta;
+            this.draw();
             if (this.timer >= this.duration) {
                 this.timer = 0;
                 this.running = false;
+                this.onComplete();
             }
         }
     }
     draw() {
-        this.clear();
+        super.clear();
         this.fillStyle(this.color, 1);
-        this.fillRect(0, 0, this.width * (this.timer / this.duration), this.height);
+        this.fillRect(0, 0, this.width * (1 - (this.timer / this.duration)), this.height);
     }
     destroy() {
         super.destroy();
@@ -36,7 +41,9 @@ export default class Timer extends Phaser.GameObjects.Graphics {
         this.timer = 0;
         this.running = false;
     }
-    isComplete() {
-        return this.timer >= this.duration;
+    restart() {
+        this.timer = 0;
+        this.running = true;
     }
+
 }

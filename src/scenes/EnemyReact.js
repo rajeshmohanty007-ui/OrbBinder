@@ -1,6 +1,6 @@
 import Phaser from "phaser";
-import { delay } from "../../utils/delay";
-import { projectileMotion } from "../../utils/physics";
+import { delay } from "../utils/delay";
+import { projectileMotion } from "../utils/physics";
 export default class EnemyReact {
     constructor(scene) {
         this.scene = scene;

@@ -1,15 +1,15 @@
 import Phaser from "phaser";
-import Calc from "../../data/logics/damageCalculator";
-import status from "../../data/logics/status";
-import { coinMapping } from "../../data/coinMapping";
-import { delay } from "../../utils/delay";
-import SelectionSystem from "../../systems/SelectionSytem";
-import { loadData } from "../../data/coinMapping";
-import Shop from "../../components/Shop";
-import PartRender from "../../systems/partRender";
-import MessageSystem from "../../utils/MessegeSystem";
-import TextBubbleVfx from "../../vfx/TextBubbleVfx";
-import Timer from "../../components/timer";
+import Calc from "../data/logics/damageCalculator";
+import status from "../data/logics/status";
+import { coinMapping } from "../data/coinMapping";
+import { delay } from "../utils/delay";
+import SelectionSystem from "../systems/SelectionSytem";
+import { loadData } from "../data/coinMapping";
+import Shop from "../components/Shop";
+import PartRender from "../systems/partRender";
+import MessageSystem from "../utils/MessegeSystem";
+import TextBubbleVfx from "../vfx/TextBubbleVfx";
+import Timer from "../components/timer";
 
 
 export default class BeamScene extends Phaser.Scene {
@@ -36,7 +36,7 @@ export default class BeamScene extends Phaser.Scene {
     }
     async damageHandler() {
         let damage = await Calc(this.beam.core, this.beam.particle, this.beam.ring);
-        if ("attack_up" in this.playerStatus.status) damage *= 1.2;
+        if (this.playerStatus.status.some(e => e.type === "attack_up")) damage *= 1.2;
         const shDamage = Math.min(this.enemyStatus.shield, damage * 0.3);
 
         this.enemyStatus.shield = Math.max(0, this.enemyStatus.shield - shDamage);
@@ -94,7 +94,13 @@ export default class BeamScene extends Phaser.Scene {
         this.shop = new Shop(this);
         this.messageSystem = new MessageSystem(this);
         this.textBubbleVfx = new TextBubbleVfx(this);
-        this.timer = new Timer(this, 200, 530, 100, 10, 8000, 0xff0000);
+        this.timer = new Timer(this, 200, 530, 100, 10, 8000, 0xff0000, () => {
+            if (this.beam.core) {
+                this.beamAnimation();
+            } else {
+                this.events.emit('Enemy-turn');
+            }
+        });
 
         this.events.emit('enemy-arrived', {
             maxHP: 300,
@@ -172,6 +178,7 @@ export default class BeamScene extends Phaser.Scene {
                 this.textBubbleVfx.showText('You cannot fire beam without core', this.fireBeamBtn.x, this.fireBeamBtn.y, 2000, 'ariel', "16px");
                 return;
             }
+            this.timer.stop();
             this.beamAnimation();
         })
 
@@ -179,6 +186,6 @@ export default class BeamScene extends Phaser.Scene {
 
     }
     update(time, delta) {
-
+        this.timer.update(time, delta);
     }
 }

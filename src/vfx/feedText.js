@@ -1,3 +1,5 @@
+import { delay } from "../utils/delay";
+
 export default class FeedText {
     constructor(scene, x, y) {
         this.scene = scene;
@@ -6,7 +8,7 @@ export default class FeedText {
         this.container = this.scene.add.container(x, y);
     }
 
-    showFeed(textValue, color) {
+    async showFeed(textValue, color) {
         const offset = this.container.getAll().length * 24;
         const text = this.scene.add.text(0, offset, textValue, { fontSize: 16, fontStyle: 'bold', fontFamily: 'Orbitron', color: color });
         this.container.add(text);
@@ -21,13 +23,14 @@ export default class FeedText {
                 text.destroy();
             }
         });
+        await delay(500);
     }
 
-    AddDamage(textValue) {
-        this.showFeed(textValue, '#ff0000');
+    async AddDamage(textValue) {
+        await this.showFeed(textValue, '#ff0000');
     }
 
-    AddHealing(healing) {
-        this.showFeed(healing, '#00ff00');
+    async AddHealing(healing) {
+        await this.showFeed(healing, '#00ff00');
     }
 }

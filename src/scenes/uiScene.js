@@ -1,13 +1,13 @@
 import Phaser from "phaser";
-import Healthbar from "../../components/Healthbar";
-import SPbar from "../../components/Sheildbar";
-import Calc from "../../data/logics/damageCalculator";
-import status from "../../data/logics/status";
-import InputManager from "../../controls/InputManager";
-import counter from "../../components/counter";
-import { delay } from "../../utils/delay";
-import StatusSystem from "../../utils/statusManager";
-import FeedText from "../../vfx/feedText";
+import Healthbar from "../components/Healthbar";
+import SPbar from "../components/Sheildbar";
+import Calc from "../data/logics/damageCalculator";
+import status from "../data/logics/status";
+import InputManager from "../controls/InputManager";
+import counter from "../components/counter";
+import { delay } from "../utils/delay";
+import StatusSystem from "../utils/statusManager";
+import FeedText from "../vfx/feedText";
 
 export default class uiScene extends Phaser.Scene {
     constructor() {

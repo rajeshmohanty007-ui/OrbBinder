@@ -1,11 +1,9 @@
 import Phaser from "phaser";
-import Healthbar from "../../components/Healthbar";
-import SPbar from "../../components/Sheildbar";
-import InputManager from "../../controls/InputManager";
-import Particles from "../../vfx/Particles";
+import InputManager from "../controls/InputManager";
+import Particles from "../vfx/Particles";
 import EnemyReact from "./EnemyReact";
-import { delay } from "../../utils/delay";
-import { registerBeamAnimations } from "../../Animations/BeamAnimation";
+import { delay } from "../utils/delay";
+import { registerBeamAnimations } from "../Animations/BeamAnimation";
 
 export default class GameScene extends Phaser.Scene {
     constructor() {
@@ -184,6 +182,7 @@ export default class GameScene extends Phaser.Scene {
             this.scene.wake('BeamScene');
             const beamscene = this.scene.get('BeamScene');
             beamscene.partRender.refresh();
+            beamscene.timer.restart();
 
         })
 

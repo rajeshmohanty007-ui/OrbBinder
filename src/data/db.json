@@ -4,7 +4,12 @@
             "element": "fire",
             "damage": 45,
             "effect": [
-                {"type":"burn","value":10,"duration":3}
+                {
+                    "type": "burn",
+                    "value": 10,
+                    "duration": 3,
+                    "for": "enemy"
+                }
             ],
             "cost": 5
         },
@@ -12,7 +17,11 @@
             "element": "fire",
             "damage": 54,
             "effect": [
-                {"type":"attack_down","value":20}
+                {
+                    "type": "attack_down",
+                    "value": 20,
+                    "for": "enemy"
+                }
             ],
             "cost": 6
         },
@@ -20,7 +29,12 @@
             "element": "fire",
             "damage": 60,
             "effect": [
-                {"type":"burn","value":10,"duration":3}
+                {
+                    "type": "burn",
+                    "value": 10,
+                    "duration": 3,
+                    "for": "enemy"
+                }
             ],
             "cost": 7
         },
@@ -28,7 +42,11 @@
             "element": "water",
             "damage": 43,
             "effect": [
-                {"type":"spGain","value":20}
+                {
+                    "type": "spGain",
+                    "value": 20,
+                    "for": "hero"
+                }
             ],
             "cost": 5
         },
@@ -36,7 +54,11 @@
             "element": "water",
             "damage": 49,
             "effect": [
-                {"type":"spGain","value":40}
+                {
+                    "type": "spGain",
+                    "value": 40,
+                    "for": "hero"
+                }
             ],
             "cost": 6
         },
@@ -44,7 +66,11 @@
             "element": "water",
             "damage": 51,
             "effect": [
-                {"type":"heal","value":50}
+                {
+                    "type": "heal",
+                    "value": 50,
+                    "for": "hero"
+                }
             ],
             "cost": 7
         },
@@ -52,7 +78,11 @@
             "element": "wind",
             "damage": 49,
             "effect": [
-                {"type":"break_shield","value":20}
+                {
+                    "type": "break_shield",
+                    "value": 20,
+                    "for": "enemy"
+                }
             ],
             "cost": 5
         },
@@ -60,7 +90,11 @@
             "element": "wind",
             "damage": 56,
             "effect": [
-                {"type":"attack_down","value":20}
+                {
+                    "type": "attack_down",
+                    "value": 20,
+                    "for": "enemy"
+                }
             ],
             "cost": 6
         },
@@ -68,7 +102,11 @@
             "element": "wind",
             "damage": 61,
             "effect": [
-                {"type":"break_shield","value":20}
+                {
+                    "type": "break_shield",
+                    "value": 20,
+                    "for": "enemy"
+                }
             ],
             "cost": 7
         },
@@ -76,7 +114,12 @@
             "element": "earth",
             "damage": 34,
             "effect": [
-                {"type":"poison","value":12,"duration":3}
+                {
+                    "type": "poison",
+                    "value": 12,
+                    "duration": 3,
+                    "for": "enemy"
+                }
             ],
             "cost": 5
         },
@@ -84,7 +127,11 @@
             "element": "earth",
             "damage": 39,
             "effect": [
-                {"type":"attack_down","value":20}
+                {
+                    "type": "attack_down",
+                    "value": 20,
+                    "for": "enemy"
+                }
             ],
             "cost": 6
         },
@@ -92,7 +139,11 @@
             "element": "earth",
             "damage": 45,
             "effect": [
-                {"type":"heal","value":80}
+                {
+                    "type": "heal",
+                    "value": 80,
+                    "for": "hero"
+                }
             ],
             "cost": 7
         }
@@ -108,7 +159,11 @@
             "element": "fire",
             "damage": 10,
             "effect": [
-                {"type":"attack_up","value":10}
+                {
+                    "type": "attack_up",
+                    "value": 10,
+                    "for": "hero"
+                }
             ],
             "cost": 2
         },
@@ -116,7 +171,11 @@
             "element": "fire",
             "damage": 15,
             "effect": [
-                {"type":"attack_down","value":20}
+                {
+                    "type": "attack_down",
+                    "value": 20,
+                    "for": "enemy"
+                }
             ],
             "cost": 3
         },
@@ -124,7 +183,11 @@
             "element": "water",
             "damage": 2,
             "effect": [
-                {"type":"remove","value":"burn"}
+                {
+                    "type": "remove",
+                    "value": "burn",
+                    "for": "hero"
+                }
             ],
             "cost": 1
         },
@@ -138,8 +201,16 @@
             "element": "water",
             "damage": 6,
             "effect": [
-                {"type":"remove","value":"burn"},
-                {"type":"attack_down","value":20}
+                {
+                    "type": "remove",
+                    "value": "burn",
+                    "for": "hero"
+                },
+                {
+                    "type": "attack_down",
+                    "value": 20,
+                    "for": "enemy"
+                }
             ],
             "cost": 3
         },
@@ -147,7 +218,11 @@
             "element": "wind",
             "damage": 5,
             "effect": [
-                {"type":"remove","value":"poison"}
+                {
+                    "type": "remove",
+                    "value": "poison",
+                    "for": "hero"
+                }
             ],
             "cost": 1
         },
@@ -155,8 +230,16 @@
             "element": "wind",
             "damage": 8,
             "effect": [
-                {"type":"remove","value":"poison"},
-                {"type":"attack_down","value":20}
+                {
+                    "type": "remove",
+                    "value": "poison",
+                    "for": "hero"
+                },
+                {
+                    "type": "attack_down",
+                    "value": 20,
+                    "for": "enemy"
+                }
             ],
             "cost": 2
         },
@@ -164,7 +247,11 @@
             "element": "wind",
             "damage": 12,
             "effect": [
-                {"type":"remove","value":"poison"}
+                {
+                    "type": "remove",
+                    "value": "poison",
+                    "for": "hero"
+                }
             ],
             "cost": 3
         },
@@ -172,7 +259,11 @@
             "element": "earth",
             "damage": 2,
             "effect": [
-                {"type":"heal","value":54}
+                {
+                    "type": "heal",
+                    "value": 54,
+                    "for": "hero"
+                }
             ],
             "cost": 1
         },
@@ -180,8 +271,16 @@
             "element": "earth",
             "damage": 4,
             "effect": [
-                {"type":"ignore","value":"shield"},
-                {"type":"attack_down","value":20}
+                {
+                    "type": "ignore",
+                    "value": "shield",
+                    "for": "enemy"
+                },
+                {
+                    "type": "attack_down",
+                    "value": 20,
+                    "for": "enemy"
+                }
             ],
             "cost": 2
         },
@@ -189,7 +288,11 @@
             "element": "earth",
             "damage": 5,
             "effect": [
-                {"type":"heal","value":79,"duration":3}
+                {
+                    "type": "heal",
+                    "value": 79,
+                    "for": "hero"
+                }
             ],
             "cost": 3
         }

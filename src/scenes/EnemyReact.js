@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { delay } from "../utils/delay";
 import { projectileMotion } from "../utils/physics";
+import { gameState } from "../data/gameState";
 export default class EnemyReact {
     constructor(scene) {
         this.scene = scene;
@@ -27,6 +28,7 @@ export default class EnemyReact {
         })
         await delay(1500);
         this.poisonBall.destroy();
+        gameState.damagePlayer(damage.health, damage.shield);
         this.scene.events.emit('enemy-attack', damage);
 
         enemy.play('creeper-idle');

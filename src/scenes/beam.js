@@ -1,8 +1,9 @@
 import Phaser from "phaser";
 import Calc from "../data/logics/damageCalculator";
-import status from "../data/logics/status";
+import { updateStatus, applyStatus } from "../data/logics/status";
 import { coinMapping } from "../data/coinMapping";
 import { delay } from "../utils/delay";
+import { gameState } from "../data/gameState";
 import SelectionSystem from "../systems/SelectionSytem";
 import { loadData } from "../data/coinMapping";
 import Shop from "../components/Shop";
@@ -34,16 +35,28 @@ export default class BeamScene extends Phaser.Scene {
         Object.keys(this.beam).forEach(key => this.beam[key] = null);
         this.midContainer.removeAll(true);
     }
+    get playerStatus() {
+        return gameState.player;
+    }
+    get enemyStatus() {
+        return gameState.enemy;
+    }
+
     async damageHandler() {
         let damage = await Calc(this.beam.core, this.beam.particle, this.beam.ring);
-        if (this.playerStatus.status.some(e => e.type === "attack_up")) damage *= 1.2;
-        const shDamage = Math.min(this.enemyStatus.shield, damage * 0.3);
+        if (gameState.player.status.some(e => e.type === "attack_up")) damage *= 1.2;
+        if (gameState.player.status.some(e => e.type === "attack_down")) damage *= 0.8;
+        const shDamage = Math.min(gameState.enemy.shield, damage * 0.7);
 
-        this.enemyStatus.shield = Math.max(0, this.enemyStatus.shield - shDamage);
-        this.enemyStatus.health = Math.max(0, this.enemyStatus.health - (damage - shDamage));
+        gameState.enemy.shield = Math.max(0, gameState.enemy.shield - shDamage);
+        gameState.enemy.health = Math.max(0, gameState.enemy.health - (damage - shDamage));
+        const uiScene = this.scene.get('uiScene');
 
-        await status(this.playerStatus, this.enemyStatus, this.beam.core, this.beam.particle);
-        this.events.emit('enemy-damaged', { ...this.enemyStatus });
+        await updateStatus(gameState.player, gameState.enemy, this.beam);
+        await applyStatus(gameState.player, gameState.enemy, uiScene.heroFeed, uiScene.enemyFeed);
+
+        gameState.notifyAll();
+        this.events.emit('enemy-damaged', { ...gameState.enemy });
         const feedLog = {
             hpdamage: Math.round(damage - shDamage),
             spdamage: Math.round(shDamage),
@@ -52,6 +65,7 @@ export default class BeamScene extends Phaser.Scene {
     }
 
     async beamAnimation() {
+        this.fireBeamBtn.disableInteractive();
         const GameScene = this.scene.get('GameScene');
         if (!GameScene) return;
 
@@ -64,7 +78,7 @@ export default class BeamScene extends Phaser.Scene {
         GameScene.clearBeam();
         this.clearBeam()
 
-        if (this.enemyStatus.health <= 0) {
+        if (gameState.enemy.health <= 0) {
             const gameScene = this.scene.get('GameScene');
             gameScene.enemy1.destroy();
             this.coinCount += 60;
@@ -102,13 +116,14 @@ export default class BeamScene extends Phaser.Scene {
             }
         });
 
-        this.events.emit('enemy-arrived', {
+        gameState.setEnemy({
             maxHP: 300,
             health: 300,
             shield: 200,
             status: [],
             element: "earth"
-        })
+        });
+        this.events.emit('enemy-arrived', { ...gameState.enemy });
 
         //Initial State
         this.coinLoad();
@@ -118,20 +133,6 @@ export default class BeamScene extends Phaser.Scene {
             particle: null,
             ring: null
         }
-        this.enemyStatus = {
-            maxHP: 300,
-            health: 300,
-            shield: 200,
-            status: [],
-            element: "earth"
-        };
-        this.playerStatus = {
-            maxHP: 100,
-            health: 100,
-            shield: 0,
-            status: [],
-            element: null
-        };
 
         // Beam maker logic
         this.beamMakerBG = this.add.rectangle(9.6, 10.8, 124.8, 124.8, 0x000000, 1).setOrigin(0, 0);

@@ -115,6 +115,7 @@ export default class GameScene extends Phaser.Scene {
         this.hero.setSize(25, 36);
         this.hero.setOffset(18, 8);
 
+
         //Ground Rendering
         this.groundGroup = this.physics.add.staticGroup();
         this.groundGroup.setDepth(2);
@@ -183,7 +184,8 @@ export default class GameScene extends Phaser.Scene {
             const beamscene = this.scene.get('BeamScene');
             beamscene.partRender.refresh();
             beamscene.timer.restart();
-
+            beamscene.fireBeamBtn.setInteractive();
+            beamscene.shop.hideShop();
         })
 
 

@@ -4,6 +4,8 @@ import Particles from "../vfx/Particles";
 import EnemyReact from "./EnemyReact";
 import { delay } from "../utils/delay";
 import { registerBeamAnimations } from "../Animations/BeamAnimation";
+import { gameState } from "../data/gameState";
+import level1 from "../data/levels/level1.json";
 
 export default class GameScene extends Phaser.Scene {
     constructor() {
@@ -140,53 +142,53 @@ export default class GameScene extends Phaser.Scene {
         //Objects Rendering
         this.objectsConstruct(this.index);
         this.particles.AmbientParticles();
-
-        //Enemy Rendering
-        this.enemy1 = this.physics.add.sprite(1920, 216, 'creeper');
-        this.enemy1.play('creeper-idle');
-        this.enemy1.setScale(2);
-        this.enemy1.setDepth(3);
-        this.physics.add.collider(this.enemy1, this.groundGroup);
-
         //Launching UI
         this.scene.launch('uiScene');
         this.scene.bringToTop(10);
+
+        //Enemy Rendering
+        this.enemySprite = this.physics.add.sprite(1920, 216, 'creeper');
+        this.enemySprite.play('creeper-idle');
+        this.enemySprite.setScale(2);
+        this.enemySprite.setDepth(3);
+        this.physics.add.collider(this.enemySprite, this.groundGroup);
+        this.enemyList = level1;
+        this.enemyIndex = 0;
+        gameState.setEnemy(this.enemyList[this.enemyIndex]);
 
         //Camera Setup
         this.physics.world.setBounds(0, 0, worldWidth, worldHeight);
         this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
         this.cameras.main.startFollow(this.hero, true, 0.08, 0.08);
 
-        //Beam Scene Events
         this.pauseState = false;
         this.camShotRunning = false;
         this.controls = new InputManager(this);
-        const BeamScene = this.scene.get('BeamScene');
-        BeamScene.events.off('scene-over');
-        BeamScene.events.on('scene-over', () => {
-            this.index++
+
+        //UI Scene Events
+        const uiScene = this.scene.get('uiScene');
+        uiScene.events.off('scene-over');
+        uiScene.events.on('scene-over', () => {
+            this.index++;
             this.reconstruction(this.index);
             this.resetCamera();
-        })
+        });
         this.enemyReact = new EnemyReact(this);
-        BeamScene.events.on('Enemy-turn', async () => {
-            if (!this.enemy1.active) {
-                this.scene.sleep('BeamScene');
+        uiScene.events.on('Enemy-turn', async () => {
+            if (!this.enemySprite.active) {
+                uiScene.beamUI.disable();
                 return;
             }
-            this.scene.sleep('BeamScene');
+            uiScene.beamUI.disable();
             await delay(500);
-            this.enemyReact.Attack(this.enemy1);
-        })
+            this.enemyReact.Attack(this.enemySprite);
+        });
         this.events.on('enemy-attack-over', () => {
-            if (!this.enemy1.active) return;
-            this.scene.wake('BeamScene');
-            const beamscene = this.scene.get('BeamScene');
-            beamscene.partRender.refresh();
-            beamscene.timer.restart();
-            beamscene.fireBeamBtn.setInteractive();
-            beamscene.shop.hideShop();
-        })
+            if (!this.enemySprite.active) return;
+            uiScene.beamUI.enable();
+            uiScene.beamUI.timer.restart();
+            uiScene.beamUI.shop.hideShop();
+        });
 
 
     }
@@ -214,6 +216,14 @@ export default class GameScene extends Phaser.Scene {
         this.pauseState = false;
     }
     reconstruction(index) {
+
+        this.enemyIndex++;
+        if (this.enemyIndex >= this.enemyList.length) {
+            this.scene.start('EndScene', 'win');
+            return;
+        }
+        gameState.setEnemy(this.enemyList[this.enemyIndex]);
+
         this.physics.world.setBounds(960 * index, 0, 2880, 540);
         this.cameras.main.setBounds(960 * index, 0, 2880, 540);
 
@@ -239,11 +249,13 @@ export default class GameScene extends Phaser.Scene {
         }
         this.hero.setDepth(10);
 
-        this.enemy1 = this.physics.add.sprite(960 * (2 + index), 216, 'creeper');
-        this.enemy1.play('creeper-idle');
-        this.enemy1.setScale(2);
-        this.physics.add.collider(this.enemy1, this.groundGroup);
-        this.enemy1.setDepth(3);
+        this.enemySprite = this.physics.add.sprite(960 * (2 + index), 216, 'creeper');
+        this.enemySprite.play('creeper-idle');
+        this.enemySprite.setScale(2);
+        this.physics.add.collider(this.enemySprite, this.groundGroup);
+        this.enemySprite.setDepth(3);
+
+
 
         this.objectsConstruct(index);
 
@@ -271,15 +283,16 @@ export default class GameScene extends Phaser.Scene {
 
     }
     update() {
-        if (this.enemy1.active) {
-            const distance = Phaser.Math.Distance.Between(this.hero.x, this.hero.y, this.enemy1.x, this.enemy1.y);
+        if (this.enemySprite.active) {
+            const distance = Phaser.Math.Distance.Between(this.hero.x, this.hero.y, this.enemySprite.x, this.enemySprite.y);
             if (distance < 576 && !this.camShotRunning) {
                 this.hero.setVelocityX(0);
                 this.hero.play('idle');
                 this.heroState = 'idle';
-                this.camShot(this.hero, this.enemy1);
+                this.camShot(this.hero, this.enemySprite);
                 this.time.delayedCall(2000, () => {
-                    this.scene.launch('BeamScene');
+                    const uiScene = this.scene.get('uiScene');
+                    uiScene?.startCombat();
                 })
             }
         }

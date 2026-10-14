@@ -1,0 +1,211 @@
+import Phaser from "phaser";
+import Calc from "../data/logics/damageCalculator";
+import { updateStatus, applyStatus } from "../data/logics/status";
+import { coinMapping } from "../data/coinMapping";
+import { delay } from "../utils/delay";
+import { gameState } from "../data/gameState";
+import SelectionSystem from "../systems/SelectionSytem";
+import Shop from "./Shop";
+import PartRender from "../systems/partRender";
+import MessageSystem from "../utils/MessegeSystem";
+import TextBubbleVfx from "../vfx/TextBubbleVfx";
+import Timer from "./timer";
+
+export default class BeamUI {
+    constructor(scene) {
+        this.scene = scene; // uiScene
+        this.add = scene.add;
+        this.events = scene.events;
+        this.container = this.scene.add.container(0, 0);
+        this.beam = {
+            core: null,
+            particle: null,
+            ring: null
+        };
+        this.init();
+        this.setVisible(false);
+    }
+
+    get coinCount() {
+        return this.scene.coinCount;
+    }
+    set coinCount(val) {
+        this.scene.coinCount = val;
+    }
+
+    async coinLoad() {
+        this.coinMap = await coinMapping();
+    }
+
+    init() {
+        this.coinLoad();
+
+        this.data = this.scene.cache.json.get('db');
+        this.cores = ["pyro", "blaze", "magma", "litho", "stone", "flora", "gale", "cyclone", "tornado", "flood", "aqua", "hydro"];
+        this.particles = ["amber", "cinder", "ash", "waves", "foam", "rain", "zephyr", "gust", "draft", "leaves", "sand", "fossil"];
+        this.rings = ["yellow", "purple", "black"];
+
+        this.textBubbleVfx = new TextBubbleVfx(this.scene);
+        this.selectionSystem = new SelectionSystem(this);
+        this.shop = new Shop(this);
+        this.partRender = new PartRender(this);
+        this.messageSystem = new MessageSystem(this.scene);
+        this.timer = new Timer(this.scene, 250, 530, 500, 10, 8000, 0xfff000, () => {
+            if (this.beam.core) {
+                this.beamAnimation();
+            } else {
+                this.scene.events.emit('Enemy-turn');
+            }
+        });
+
+        this.buildUI();
+    }
+
+    buildUI() {
+        // Beam maker logic
+        this.beamMakerBG = this.scene.add.rectangle(9.6, 10.8, 124.8, 124.8, 0x000000, 1).setOrigin(0, 0);
+        this.beamMaker = this.scene.add.image(0, 0, 'beamMaker');
+        this.beamMaker.setDisplaySize(144, 144);
+        this.beamMaker.setOrigin(0, 0);
+        this.beamMakerContainer = this.scene.add.container(96, 351);
+        this.midContainer = this.scene.add.container(0, 0);
+        this.beamMakerContainer.add(this.beamMakerBG);
+        this.beamMakerContainer.add(this.midContainer);
+        this.beamMakerContainer.add(this.beamMaker);
+
+        // Adding Refresh Buttons
+        this.refreshBtn = this.scene.add.container(336, 351);
+        const refreshCore = this.scene.add.image(0, 0, 'refreshBtn');
+        refreshCore.setOrigin(0, 0);
+        refreshCore.setDisplaySize(48, 48);
+        const refreshParticle = this.scene.add.image(0, 48, 'refreshBtn');
+        refreshParticle.setOrigin(0, 0);
+        refreshParticle.setDisplaySize(48, 48);
+        refreshCore.setInteractive({ useHandCursor: true });
+        refreshCore.on('pointerdown', () => {
+            this.partRender.refreshCore(this.cores);
+        });
+        refreshParticle.setInteractive({ useHandCursor: true });
+        refreshParticle.on('pointerdown', () => {
+            this.partRender.refreshParticle(this.particles);
+        });
+        this.refreshBtn.add([refreshCore, refreshParticle]);
+
+        // Adding UI elements
+        this.coreContainer = this.scene.add.container(384, 351);
+        this.particleContainer = this.scene.add.container(384, 399);
+        this.ringContainer = this.scene.add.container(384, 447);
+        this.parts = [this.coreContainer, this.particleContainer, this.ringContainer];
+        this.partRender.refreshCore(this.cores);
+        this.partRender.refreshParticle(this.particles);
+        this.partRender.refreshRing();
+
+        this.fireBeamBtn = this.scene.add.text(120, 500, "Fire Beam", { fontSize: 20, color: '#ffffff', fontFamily: 'ariel', backgroundColor: '#ef6363ff', padding: { x: 10, y: 5 } });
+        this.fireBeamBtn.setInteractive({ useHandCursor: true });
+        this.fireBeamBtn.on('pointerdown', () => {
+            if (!this.beam.core) {
+                this.textBubbleVfx.showText('You cannot fire beam without core', this.fireBeamBtn.x, this.fireBeamBtn.y, 2000, 'ariel', "16px");
+                return;
+            }
+            this.timer.stop();
+            this.beamAnimation();
+        });
+
+        // Add all sub-elements to master container for clean show/hide
+        this.container.add([this.beamMakerContainer, this.refreshBtn, this.coreContainer, this.particleContainer, this.ringContainer, this.fireBeamBtn]);
+    }
+
+    open() {
+        this.setVisible(true);
+        this.enable();
+        this.timer.restart();
+    }
+
+    close() {
+        this.setVisible(false);
+        this.disable();
+        this.shop?.hideShop();
+        this.selectionSystem?.clearSelection();
+    }
+
+    enable() {
+        this.fireBeamBtn?.setInteractive({ useHandCursor: true });
+        this.partRender.refresh();
+    }
+
+    disable() {
+        this.fireBeamBtn?.disableInteractive();
+    }
+
+    setVisible(visible) {
+        this.container.setVisible(visible);
+    }
+
+    clearBeam() {
+        Object.keys(this.beam).forEach(key => this.beam[key] = null);
+        this.midContainer.removeAll(true);
+    }
+
+    get playerStatus() {
+        return gameState.player;
+    }
+    get enemyStatus() {
+        return gameState.enemy;
+    }
+
+    async damageHandler() {
+        let damage = await Calc(this.beam.core, this.beam.particle, this.beam.ring);
+        if (gameState.player.status.some(e => e.type === "attack_up")) damage *= 1.2;
+        if (gameState.player.status.some(e => e.type === "attack_down")) damage *= 0.8;
+        const shDamage = Math.min(gameState.enemy.shield, damage * 0.7);
+
+        gameState.enemy.shield = Math.max(0, gameState.enemy.shield - shDamage);
+        gameState.enemy.health = Math.max(0, gameState.enemy.health - (damage - shDamage));
+
+        await updateStatus(gameState.player, gameState.enemy, this.beam);
+        await applyStatus(gameState.player, gameState.enemy, this.scene.heroFeed, this.scene.enemyFeed);
+
+        gameState.notifyAll();
+
+        const hpdamage = Math.round(damage - shDamage);
+        const spdamage = Math.round(shDamage);
+        if (hpdamage > 0) this.scene.enemyFeed.AddDamage("HP -" + hpdamage);
+        if (spdamage > 0) this.scene.enemyFeed.AddDamage("SP -" + spdamage);
+    }
+
+    async beamAnimation() {
+        this.fireBeamBtn.disableInteractive();
+        const GameScene = this.scene.scene.get('GameScene');
+        if (!GameScene) return;
+
+        GameScene.beamFire();
+
+        await this.damageHandler();
+
+        await delay(2000);
+
+        GameScene.clearBeam();
+        this.clearBeam();
+
+        if (gameState.enemy.health <= 0) {
+            GameScene.enemySprite.destroy();
+            this.scene.coinCount += 60;
+            this.scene.coinText.setText(this.scene.coinCount);
+            if (this.scene.coinCount >= 100) {
+                this.scene.scene.pause('GameScene');
+                this.scene.scene.pause('uiScene');
+                this.scene.scene.start('EndScene', "win");
+                return;
+            }
+            this.scene.events.emit('scene-over', this.scene.coinCount);
+            this.close();
+        } else {
+            await delay(500);
+            this.scene.events.emit('Enemy-turn');
+        }
+    }
+
+    update(time, delta) {
+        this.timer.update(time, delta);
+    }
+}

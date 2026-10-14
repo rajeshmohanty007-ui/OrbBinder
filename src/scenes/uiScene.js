@@ -7,6 +7,7 @@ import { delay } from "../utils/delay";
 import StatusSystem from "../utils/statusManager";
 import FeedText from "../vfx/feedText";
 import { gameState } from "../data/gameState";
+import BeamUI from "../components/beamUI";
 
 export default class uiScene extends Phaser.Scene {
     constructor() {
@@ -24,10 +25,33 @@ export default class uiScene extends Phaser.Scene {
     preload() {
         this.load.spritesheet('pauseCoin', '/src/assets/UI/pauseCoin.png', { frameWidth: 32, frameHeight: 32 });
         this.load.spritesheet('AoE', '/src/assets/UI/AoE.png', { frameWidth: 64, frameHeight: 64 });
-    }
-    create() {
-        const BeamScene = this.scene.get('BeamScene');
+        this.load.spritesheet('ringUI', '/src/assets/UI/Rings.png', { frameWidth: 64, frameHeight: 64 });
+        this.load.image('highlighter', '/src/assets/UI/highlighter.png');
 
+        this.load.image('beamMaker', '/src/assets/UI/BeamMaker.png');
+        this.load.image('refreshBtn', '/src/assets/UI/RefreshBtn.png');
+        this.load.atlas('beamSheet', '/src/assets/UI/beamSheet.png', '/src/assets/UI/beamSheet.json');
+        this.load.json('db', '/src/data/db.json');
+    }
+    setupEnemyUI = (enemy) => {
+        if (!enemy) return;
+        this.clearEnemyUI();
+
+        this.enemyHpCounter = new counter(this, 672, 130, "HP", enemy.health);
+        this.enemySpCounter = new counter(this, 672, 145, "SP", enemy.shield);
+
+        this.EhpBar = new Healthbar(this, 672, 162, 160, 10, enemy.maxHP);
+        this.EspBar = new SPbar(this, 672, 172, 120, 10, enemy.maxShield || enemy.shield);
+        this.statusSystem.updateStatus(enemy, this.enemyStatusBox);
+    };
+    clearEnemyUI = () => {
+        if (this.EhpBar) { this.EhpBar.destroy(); this.EhpBar = null; }
+        if (this.EspBar) { this.EspBar.destroy(); this.EspBar = null; }
+        if (this.enemyHpCounter) { this.enemyHpCounter.destroy(); this.enemyHpCounter = null; }
+        if (this.enemySpCounter) { this.enemySpCounter.destroy(); this.enemySpCounter = null; }
+        if (this.enemyStatusBox) this.enemyStatusBox.removeAll(true);
+    };
+    create() {
         //Status
         this.hpBar = new Healthbar(this, 50, 150, 160, 10, gameState.player.maxHP);
         this.hpcounter = new counter(this, 50, 120, "HP", gameState.player.health);
@@ -47,10 +71,10 @@ export default class uiScene extends Phaser.Scene {
         this.pause.setInteractive({ useHandCursor: true });
         this.pause.on('pointerdown', () => {
             this.scene.pause('GameScene');
-            this.scene.pause('BeamScene');
             this.scene.pause('uiScene');
             this.scene.launch('PauseScene');
-        })
+        });
+
         // Coins
         this.coinContainer = this.add.rectangle(100, 28, 64, 24, 0x000000, 1);
         this.coinContainer.setOrigin(0, 0);
@@ -59,21 +83,6 @@ export default class uiScene extends Phaser.Scene {
         this.coinText = this.add.text(124, 32, this.coinCount, { fontSize: 16 });
 
         this.controls = new InputManager(this);
-
-        // Subscribing to decoupled GameState
-        gameState.on('enemy-arrived', (enemy) => {
-            if (this.enemyHpCounter) this.enemyHpCounter.destroy();
-            if (this.enemySpCounter) this.enemySpCounter.destroy();
-            if (this.EhpBar) this.EhpBar.destroy();
-            if (this.EspBar) this.EspBar.destroy();
-
-            this.enemyHpCounter = new counter(this, 672, 130, "HP", enemy.health);
-            this.enemySpCounter = new counter(this, 672, 145, "SP", enemy.shield);
-
-            this.EhpBar = new Healthbar(this, 672, 162, 160, 10, enemy.maxHP);
-            this.EspBar = new SPbar(this, 672, 172, 120, 10, enemy.maxShield || enemy.shield);
-            this.statusSystem.updateStatus(enemy, this.enemyStatusBox);
-        });
 
         gameState.on('enemy-updated', async (enemy) => {
             await delay(900);
@@ -96,34 +105,42 @@ export default class uiScene extends Phaser.Scene {
         gameState.on('player-dead', () => {
             this.time.delayedCall(1000, () => {
                 this.scene.pause('GameScene');
-                this.scene.stop('BeamScene');
                 this.scene.pause('uiScene');
                 this.scene.start('EndScene', 'lose');
             });
         });
 
-        BeamScene.events.on('scene-over', (coins) => {
+        // Initialize BeamUI Component
+        this.beamUI = new BeamUI(this);
+
+        this.startCombat = () => {
+            this.beamUI.open();
+            this.setupEnemyUI(gameState.enemy);
+        };
+
+        this.endCombat = () => {
+            this.beamUI.close();
+            this.clearEnemyUI();
+        };
+
+        // Event listeners for shop selections and scene progression
+        this.events.on('scene-over', (coins) => {
             this.coinCount = coins;
             this.coinText.setText(this.coinCount);
-            if (this.EhpBar) this.EhpBar.destroy();
-            if (this.EspBar) this.EspBar.destroy();
-            if (this.enemyHpCounter) this.enemyHpCounter.destroy();
-            if (this.enemySpCounter) this.enemySpCounter.destroy();
-            this.statusSystem.updateStatus(gameState.enemy, this.enemyStatusBox);
+            this.endCombat();
             this.statusSystem.updateStatus(gameState.player, this.playerStatusBox);
         });
 
-        BeamScene.events.on('core_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount); });
-        BeamScene.events.on('particle_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount); });
-        BeamScene.events.on('ring_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount); });
-
-        BeamScene.events.on('enemy-feed', (data) => {
-            if (data.hpdamage > 0) this.enemyFeed.AddDamage("HP -" + data.hpdamage);
-            if (data.spdamage > 0) this.enemyFeed.AddDamage("SP -" + data.spdamage);
-        });
+        this.events.on('core_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount); });
+        this.events.on('particle_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount); });
+        this.events.on('ring_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount); });
     }
 
-    update() {
+    update(time, delta) {
+        if (this.beamUI) {
+            this.beamUI.update(time, delta);
+        }
+
         if (this.controls.jumpJustPressed) {
             gameState.damagePlayer(10, 0);
         }

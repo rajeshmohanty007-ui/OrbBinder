@@ -1,7 +1,6 @@
 import StartScene from "./scenes/start.js"
 import LevelsScene from "./scenes/levels.js";
 import GameScene from "./scenes/gameScene.js";
-import BeamScene from "./scenes/beam.js";
 import EnemyReactScene from "./scenes/EnemyReact.js";
 import EndScene from "./scenes/end.js";
 import uiScene from "./scenes/uiScene.js";
@@ -26,7 +25,6 @@ const config = {
         LevelsScene,
         GameScene,
         uiScene,
-        BeamScene,
         EnemyReactScene,
         EndScene,
         PauseScene

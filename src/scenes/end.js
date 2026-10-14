@@ -10,7 +10,6 @@ export default class EndScene extends Phaser.Scene {
     goToStart() {
         this.scene.stop('GameScene');
         this.scene.stop('uiScene');
-        this.scene.stop('BeamScene');
         this.scene.start('StartScene');
     }
     win() {

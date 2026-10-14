@@ -34,7 +34,6 @@ class GameStateManager extends Phaser.Events.EventEmitter {
             status: enemyData.status ? [...enemyData.status] : [],
             element: enemyData.element || "earth"
         };
-        this.emit('enemy-arrived', this.enemy);
         this.emit('enemy-updated', this.enemy);
     }
 

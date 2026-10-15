@@ -16,23 +16,31 @@ class GameStateManager extends Phaser.Events.EventEmitter {
             element: null
         };
         this.enemy = {
+            name: "Creeper",
             maxHP: 300,
             health: 300,
             shield: 200,
             maxShield: 200,
             status: [],
-            element: "earth"
+            element: "earth",
+            attack: 15,
+            absorption: 0.6,
+            reward: 50
         };
     }
 
     setEnemy(enemyData) {
         this.enemy = {
+            name: enemyData.name ?? "Creeper",
             maxHP: enemyData.maxHP ?? enemyData.health ?? 300,
             health: enemyData.health ?? 300,
             shield: enemyData.shield ?? 200,
             maxShield: enemyData.maxShield ?? enemyData.shield ?? 200,
             status: enemyData.status ? [...enemyData.status] : [],
-            element: enemyData.element || "earth"
+            element: enemyData.element || "earth",
+            attack: enemyData.attack ?? 15,
+            absorption: enemyData.absorption ?? 0.6,
+            reward: enemyData.reward ?? 50
         };
         this.emit('enemy-updated', this.enemy);
     }

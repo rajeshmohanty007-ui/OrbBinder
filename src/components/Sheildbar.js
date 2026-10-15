@@ -1,3 +1,5 @@
+import Phaser from "phaser";
+
 export default class SPbar {
     constructor(scene, x, y, width, height, maxSP) {
         this.scene = scene;
@@ -9,9 +11,12 @@ export default class SPbar {
         this.maxSP = maxSP;
         this.currentSP = maxSP;
         this.graphics = scene.add.graphics();
+        this.tween = null;
         this.draw();
     }
+
     draw() {
+        if (!this.graphics || !this.graphics.active) return;
         this.graphics.clear();
         // Background Color
         this.graphics.fillStyle(0x2b2b2b);
@@ -24,21 +29,47 @@ export default class SPbar {
         this.graphics.lineStyle(2, 0xffffff);
         this.graphics.strokeRect(this.x, this.y, this.width, this.height);
     }
+
     setSP(value, duration = 1900) {
+        if (!this.graphics || !this.graphics.active) return;
         const newSP = Phaser.Math.Clamp(value, 0, this.maxSP);
-        this.scene.tweens.add({
+        if (this.tween) {
+            this.tween.stop();
+            if (this.scene && this.scene.tweens) this.scene.tweens.remove(this.tween);
+            this.tween = null;
+        }
+
+        this.tween = this.scene.tweens.add({
             targets: this,
             currentSP: newSP,
             duration: duration,
             onUpdate: () => {
-                this.draw();
+                if (this.graphics && this.graphics.active) {
+                    this.draw();
+                }
+            },
+            onComplete: () => {
+                this.tween = null;
             }
-        })
+        });
     }
+
     damage(amount) {
         this.setSP(this.currentSP - amount);
     }
+
     destroy() {
-        this.graphics.clear();
+        if (this.tween) {
+            this.tween.stop();
+            if (this.scene && this.scene.tweens) this.scene.tweens.remove(this.tween);
+            this.tween = null;
+        }
+        if (this.scene && this.scene.tweens) {
+            this.scene.tweens.killTweensOf(this);
+        }
+        if (this.graphics) {
+            this.graphics.destroy();
+            this.graphics = null;
+        }
     }
 }

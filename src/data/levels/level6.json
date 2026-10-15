@@ -1,0 +1,20 @@
+[
+    {
+        "name": "Zephyr Scout",
+        "health": 180,
+        "shield": 110,
+        "element": "wind",
+        "attack": 24,
+        "absorption": 0.68,
+        "reward": 75
+    },
+    {
+        "name": "Gale Warden",
+        "health": 255,
+        "shield": 180,
+        "element": "wind",
+        "attack": 26,
+        "absorption": 0.7,
+        "reward": 75
+    }
+]

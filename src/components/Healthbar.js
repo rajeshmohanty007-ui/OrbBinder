@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+
 export default class Healthbar {
     constructor(scene, x, y, width, height, maxHP) {
         this.scene = scene;
@@ -10,9 +11,12 @@ export default class Healthbar {
         this.maxHP = maxHP;
         this.currentHP = maxHP;
         this.graphics = scene.add.graphics();
+        this.tween = null;
         this.draw();
     }
+
     draw() {
+        if (!this.graphics || !this.graphics.active) return;
         this.graphics.clear();
 
         this.graphics.fillStyle(0xff0000);
@@ -25,31 +29,47 @@ export default class Healthbar {
         this.graphics.lineStyle(2, 0xffffff);
         this.graphics.strokeRect(this.x, this.y, this.width, this.height);
     }
-    setHP(value, duration = 1900) {
-        const newHP = Phaser.Math.Clamp(value, 0, this.maxHP);
 
-        this.scene.tweens.add({
+    setHP(value, duration = 1900) {
+        if (!this.graphics || !this.graphics.active) return;
+        const newHP = Phaser.Math.Clamp(value, 0, this.maxHP);
+        if (this.tween) {
+            this.tween.stop();
+            if (this.scene && this.scene.tweens) this.scene.tweens.remove(this.tween);
+            this.tween = null;
+        }
+
+        this.tween = this.scene.tweens.add({
             targets: this,
             currentHP: newHP,
             duration: duration,
             onUpdate: () => {
-                this.draw();
+                if (this.graphics && this.graphics.active) {
+                    this.draw();
+                }
+            },
+            onComplete: () => {
+                this.tween = null;
             }
-        })
+        });
     }
-    takeDamage(amount) {
-        const newHP = Phaser.Math.Clamp(this.currentHP - amount, 0, this.maxHP);
 
-        this.scene.tweens.add({
-            targets: this,
-            currentHP: newHP,
-            duration: 1900,
-            onUpdate: () => {
-                this.draw();
-            }
-        })
+    takeDamage(amount) {
+        this.setHP(this.currentHP - amount);
     }
+
     destroy() {
-        this.graphics.clear();
+        if (this.tween) {
+            this.tween.stop();
+            if (this.scene && this.scene.tweens) this.scene.tweens.remove(this.tween);
+            this.tween = null;
+        }
+        if (this.scene && this.scene.tweens) {
+            this.scene.tweens.killTweensOf(this);
+        }
+        if (this.graphics) {
+            this.graphics.destroy();
+            this.graphics = null;
+        }
     }
 }

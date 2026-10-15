@@ -11,6 +11,17 @@ export default class GameScene extends Phaser.Scene {
     constructor() {
         super('GameScene');
     }
+    init(data) {
+        if (Array.isArray(data)) {
+            this.enemyList = data;
+        } else if (data && data.levelData) {
+            this.enemyList = data.levelData;
+            this.levelNumber = data.level;
+        } else {
+            this.enemyList = null;
+        }
+        this.enemyIndex = 0;
+    }
     preload() {
         this.load.image('dun-gr', '/src/assets/tiles/dun-ground.png');
         this.load.image('dun-bg', '/src/assets/tiles/bg2.png');
@@ -105,7 +116,7 @@ export default class GameScene extends Phaser.Scene {
         this.sky.setOrigin(0, 0);
 
         //Hero Rendering
-        this.animations();
+        if (!this.anims.exists('idle')) this.animations();
         this.hero = this.physics.add.sprite(96, 216, 'hero', 0);
         this.hero.setDepth(10);
         this.hero.setScale(2);
@@ -152,8 +163,11 @@ export default class GameScene extends Phaser.Scene {
         this.enemySprite.setScale(2);
         this.enemySprite.setDepth(3);
         this.physics.add.collider(this.enemySprite, this.groundGroup);
-        this.enemyList = level1;
+        if (!this.enemyList || !this.enemyList.length) {
+            this.enemyList = level1;
+        }
         this.enemyIndex = 0;
+        gameState.reset();
         gameState.setEnemy(this.enemyList[this.enemyIndex]);
 
         //Camera Setup

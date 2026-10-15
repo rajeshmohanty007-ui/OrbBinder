@@ -1,0 +1,20 @@
+[
+    {
+        "name": "Torrent Strider",
+        "health": 200,
+        "shield": 125,
+        "element": "water",
+        "attack": 26,
+        "absorption": 0.7,
+        "reward": 80
+    },
+    {
+        "name": "Cyclone Drake",
+        "health": 280,
+        "shield": 200,
+        "element": "wind",
+        "attack": 28,
+        "absorption": 0.72,
+        "reward": 80
+    }
+]

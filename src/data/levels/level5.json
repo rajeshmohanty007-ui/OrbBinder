@@ -1,0 +1,20 @@
+[
+    {
+        "name": "Ash Spitter",
+        "health": 160,
+        "shield": 95,
+        "element": "fire",
+        "attack": 22,
+        "absorption": 0.66,
+        "reward": 70
+    },
+    {
+        "name": "Stoneheart Golem",
+        "health": 230,
+        "shield": 160,
+        "element": "earth",
+        "attack": 24,
+        "absorption": 0.68,
+        "reward": 70
+    }
+]

@@ -7,7 +7,14 @@ export default class EnemyReact {
         this.scene = scene;
     }
     async Attack(enemy) {
-        const damage = { health: 25, shield: 10 };
+        const baseAttack = gameState.enemy?.attack ?? 25;
+        let healthDmg = baseAttack;
+        let shieldDmg = Math.max(5, Math.round(baseAttack * 0.4));
+        if (gameState.enemy?.status?.some(e => e.type === "attack_down")) {
+            healthDmg = Math.round(healthDmg * 0.8);
+            shieldDmg = Math.round(shieldDmg * 0.8);
+        }
+        const damage = { health: healthDmg, shield: shieldDmg };
         enemy.play('creeper-attack');
         await delay(500);
         this.poisonBall = this.scene.add.sprite(enemy.x, enemy.y, 'poisonBall');

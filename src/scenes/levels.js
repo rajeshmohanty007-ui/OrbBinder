@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { getLevel } from "../data/levelLoader.js";
 
 export default class LevelsScene extends Phaser.Scene {
     constructor() {
@@ -51,56 +52,38 @@ export default class LevelsScene extends Phaser.Scene {
             const x = startX + col * stepX;
             const y = startY + row * stepY;
 
-            const isUnlocked = i === 1 || i === 2;
+            const isUnlocked = true;
 
             // Level Button Container
-            const btnBg = this.add.rectangle(x, y, 100, 100, isUnlocked ? 0x1a2b5c : 0x2c2c2c, 0.9);
-            btnBg.setStrokeStyle(3, isUnlocked ? 0xffd700 : 0x777777);
+            const btnBg = this.add.rectangle(x, y, 100, 100, 0x1a2b5c, 0.9);
+            btnBg.setStrokeStyle(3, 0xffd700);
 
             const btnText = this.add.text(x, y, i.toString(), {
                 fontFamily: 'Arial',
                 fontSize: '32px',
                 fontWeight: 'bold',
-                color: isUnlocked ? '#ffffff' : '#777777'
+                color: '#ffffff'
             }).setOrigin(0.5);
 
-            if (isUnlocked) {
-                // Interactivity for unlocked levels
-                btnBg.setInteractive({ useHandCursor: true });
+            // Interactivity for levels
+            btnBg.setInteractive({ useHandCursor: true });
 
-                btnBg.on('pointerdown', () => {
-                    if (i === 1) {
-                        this.scene.start('GameScene');
-                    } else if (i === 2) {
-                        this.scene.start('Level2Scene');
-                    }
-                });
+            btnBg.on('pointerdown', () => {
+                const levelData = getLevel(i);
+                this.scene.start('GameScene', { level: i, levelData });
+            });
 
-                btnBg.on('pointerover', () => {
-                    btnBg.setFillStyle(0x2a3d7c);
-                    btnBg.setScale(1.05);
-                    btnText.setScale(1.05);
-                });
+            btnBg.on('pointerover', () => {
+                btnBg.setFillStyle(0x2a3d7c);
+                btnBg.setScale(1.05);
+                btnText.setScale(1.05);
+            });
 
-                btnBg.on('pointerout', () => {
-                    btnBg.setFillStyle(0x1a2b5c);
-                    btnBg.setScale(1);
-                    btnText.setScale(1);
-                });
-            } else {
-                // Lock Icon text indicator for locked levels (2-10)
-                const lockIndicator = this.add.text(x, y + 30, 'LOCKED', {
-                    fontFamily: 'Arial',
-                    fontSize: '11px',
-                    color: '#777777',
-                    fontWeight: 'bold'
-                }).setOrigin(0.5);
-
-                btnBg.setInteractive({ useHandCursor: true });
-                btnBg.on('pointerdown', () => {
-                    this.showLockedFeedback(x, y);
-                });
-            }
+            btnBg.on('pointerout', () => {
+                btnBg.setFillStyle(0x1a2b5c);
+                btnBg.setScale(1);
+                btnText.setScale(1);
+            });
         }
     }
 

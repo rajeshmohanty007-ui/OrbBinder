@@ -51,6 +51,7 @@ export default class BeamUI {
         this.partRender = new PartRender(this);
         this.messageSystem = new MessageSystem(this.scene);
         this.timer = new Timer(this.scene, 250, 530, 500, 10, 8000, 0xfff000, () => {
+            this.timer.hide();
             if (this.beam.core) {
                 this.beamAnimation();
             } else {
@@ -107,7 +108,7 @@ export default class BeamUI {
                 this.textBubbleVfx.showText('You cannot fire beam without core', this.fireBeamBtn.x, this.fireBeamBtn.y, 2000, 'ariel', "16px");
                 return;
             }
-            this.timer.stop();
+            this.timer.hide();
             this.beamAnimation();
         });
 
@@ -124,6 +125,7 @@ export default class BeamUI {
     close() {
         this.setVisible(false);
         this.disable();
+        this.timer?.hide();
         this.shop?.hideShop();
         this.selectionSystem?.clearSelection();
     }
@@ -135,10 +137,14 @@ export default class BeamUI {
 
     disable() {
         this.fireBeamBtn?.disableInteractive();
+        this.timer?.hide();
     }
 
     setVisible(visible) {
         this.container.setVisible(visible);
+        if (!visible) {
+            this.timer?.hide();
+        }
     }
 
     clearBeam() {

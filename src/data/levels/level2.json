@@ -1,0 +1,20 @@
+[
+    {
+        "name": "Mud Creeper",
+        "health": 115,
+        "shield": 60,
+        "element": "earth",
+        "attack": 16,
+        "absorption": 0.6,
+        "reward": 55
+    },
+    {
+        "name": "River Stalker",
+        "health": 165,
+        "shield": 110,
+        "element": "water",
+        "attack": 18,
+        "absorption": 0.62,
+        "reward": 55
+    }
+]

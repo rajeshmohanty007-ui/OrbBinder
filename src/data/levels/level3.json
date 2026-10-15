@@ -1,0 +1,20 @@
+[
+    {
+        "name": "Tide Lurker",
+        "health": 130,
+        "shield": 70,
+        "element": "water",
+        "attack": 18,
+        "absorption": 0.62,
+        "reward": 60
+    },
+    {
+        "name": "Deep Siren",
+        "health": 185,
+        "shield": 125,
+        "element": "water",
+        "attack": 20,
+        "absorption": 0.64,
+        "reward": 60
+    }
+]

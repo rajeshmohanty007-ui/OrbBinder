@@ -32,12 +32,6 @@ export default class LevelsScene extends Phaser.Scene {
         backBtn.on('pointerdown', () => {
             this.scene.start('StartScene');
         });
-        backBtn.on('pointerover', () => {
-            backBtn.setScale(1.1);
-        });
-        backBtn.on('pointerout', () => {
-            backBtn.setScale(1.0);
-        });
 
         // 2x5 Grid for Levels 1 to 10
         const cols = 5;
@@ -46,17 +40,24 @@ export default class LevelsScene extends Phaser.Scene {
         const stepX = 140;
         const stepY = 140;
 
+        const currentLevel = localStorage.getItem("level") || 0;
+
         for (let i = 1; i <= 10; i++) {
             const col = (i - 1) % cols;
             const row = Math.floor((i - 1) / cols);
             const x = startX + col * stepX;
             const y = startY + row * stepY;
 
-            const isUnlocked = true;
+            const isUnlocked = i <= (Number(currentLevel) + 1);
 
             // Level Button Container
-            const btnBg = this.add.rectangle(x, y, 100, 100, 0x1a2b5c, 0.9);
-            btnBg.setStrokeStyle(3, 0xffd700);
+            const btnBg = this.add.rectangle(x, y, 100, 100, isUnlocked ? 0x1a2b5c : 0x202020ff, 0.9);
+
+            if (isUnlocked) {
+                btnBg.setStrokeStyle(3, 0xffd700);
+            } else {
+                btnBg.setStrokeStyle(3, 0x202020ff);
+            }
 
             const btnText = this.add.text(x, y, i.toString(), {
                 fontFamily: 'Arial',
@@ -68,21 +69,30 @@ export default class LevelsScene extends Phaser.Scene {
             // Interactivity for levels
             btnBg.setInteractive({ useHandCursor: true });
 
-            btnBg.on('pointerdown', () => {
+
+            btnBg.on('pointerdown', (pointer) => {
+                if (!isUnlocked) {
+                    this.showLockedFeedback(pointer.x, pointer.y);
+                    return;
+                }
                 const levelData = getLevel(i);
                 this.scene.start('GameScene', { level: i, levelData });
             });
 
             btnBg.on('pointerover', () => {
-                btnBg.setFillStyle(0x2a3d7c);
-                btnBg.setScale(1.05);
-                btnText.setScale(1.05);
+                if (isUnlocked) {
+                    btnBg.setFillStyle(0x2a3d7c);
+                    btnBg.setScale(1.05);
+                    btnText.setScale(1.05);
+                }
             });
 
             btnBg.on('pointerout', () => {
-                btnBg.setFillStyle(0x1a2b5c);
-                btnBg.setScale(1);
-                btnText.setScale(1);
+                if (isUnlocked) {
+                    btnBg.setFillStyle(0x1a2b5c);
+                    btnBg.setScale(1);
+                    btnText.setScale(1);
+                }
             });
         }
     }

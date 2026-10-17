@@ -13,6 +13,9 @@ export default class uiScene extends Phaser.Scene {
     constructor() {
         super('uiScene');
     }
+    init(level) {
+        this.level = level;
+    }
 
     get playerStatus() {
         return gameState.player;
@@ -57,10 +60,10 @@ export default class uiScene extends Phaser.Scene {
         this.hpcounter = new counter(this, 50, 120, "HP", gameState.player.health);
         this.spBar = new SPbar(this, 50, 160, 120, 10, gameState.player.maxShield || 100);
         this.spcounter = new counter(this, 50, 135, "SP", gameState.player.shield);
-        this.playerStatusBox = this.add.container(50, 120);
+        this.playerStatusBox = this.add.container(50, 100);
         this.enemyStatusBox = this.add.container(672, 110);
         this.enemyFeed = new FeedText(this, 850, 250);
-        this.heroFeed = new FeedText(this, 10, 150);
+        this.heroFeed = new FeedText(this, 10, 250);
         this.statusSystem = new StatusSystem(this);
         this.statusSystem.updateStatus(gameState.player, this.playerStatusBox);
 

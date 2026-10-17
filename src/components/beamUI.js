@@ -150,6 +150,7 @@ export default class BeamUI {
     clearBeam() {
         Object.keys(this.beam).forEach(key => this.beam[key] = null);
         this.midContainer.removeAll(true);
+        this.beamAnimationRunning = false;
     }
 
     get playerStatus() {
@@ -180,7 +181,9 @@ export default class BeamUI {
     }
 
     async beamAnimation() {
+        if (this.beamAnimationRunning) return;
         this.fireBeamBtn.disableInteractive();
+        this.beamAnimationRunning = true;
         const GameScene = this.scene.scene.get('GameScene');
         if (!GameScene) return;
 
@@ -200,7 +203,7 @@ export default class BeamUI {
             if (this.scene.coinCount >= 100) {
                 this.scene.scene.pause('GameScene');
                 this.scene.scene.pause('uiScene');
-                this.scene.scene.start('EndScene', "win");
+                this.scene.scene.start('EndScene', { status: "win", level: this.scene.level });
                 return;
             }
             this.scene.events.emit('scene-over', this.scene.coinCount);

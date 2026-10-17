@@ -154,7 +154,7 @@ export default class GameScene extends Phaser.Scene {
         this.objectsConstruct(this.index);
         this.particles.AmbientParticles();
         //Launching UI
-        this.scene.launch('uiScene');
+        this.scene.launch('uiScene', this.levelNumber);
         this.scene.bringToTop(10);
 
         //Enemy Rendering

@@ -84,6 +84,7 @@ export default class Shop {
         this.selectedItem = el;
     }
     buyItem(type, name, el) {
+        if (this.scene.beamAnimationRunning) return;
         const containerHelper = {
             core: this.scene.coreContainer,
             particle: this.scene.particleContainer,

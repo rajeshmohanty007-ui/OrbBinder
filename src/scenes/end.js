@@ -3,8 +3,9 @@ export default class EndScene extends Phaser.Scene {
     constructor() {
         super('EndScene');
     }
-    init(status) {
-        this.end = status;
+    init(data) {
+        this.end = data.status;
+        this.level = data.level;
     }
     preload() { }
     goToStart() {
@@ -13,6 +14,8 @@ export default class EndScene extends Phaser.Scene {
         this.scene.start('StartScene');
     }
     win() {
+        localStorage.setItem("level", this.level);
+
         this.shade = this.add.rectangle(480, 270, 960, 540, 0x000000, 0.6);
         this.panel = this.add.rectangle(480, 270, 500, 250, 0x4f4fff);
         this.panel.setOrigin(0.5);

@@ -187,7 +187,7 @@ export default class BeamUI {
         const GameScene = this.scene.scene.get('GameScene');
         if (!GameScene) return;
 
-        GameScene.beamFire();
+        GameScene.beamFire(this.beam);
 
         await this.damageHandler();
 

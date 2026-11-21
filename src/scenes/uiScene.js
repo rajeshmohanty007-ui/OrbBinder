@@ -25,17 +25,6 @@ export default class uiScene extends Phaser.Scene {
         return gameState.enemy;
     }
 
-    preload() {
-        this.load.spritesheet('pauseCoin', '/src/assets/UI/pauseCoin.png', { frameWidth: 32, frameHeight: 32 });
-        this.load.spritesheet('AoE', '/src/assets/UI/AoE.png', { frameWidth: 64, frameHeight: 64 });
-        this.load.spritesheet('ringUI', '/src/assets/UI/Rings.png', { frameWidth: 64, frameHeight: 64 });
-        this.load.image('highlighter', '/src/assets/UI/highlighter.png');
-
-        this.load.image('beamMaker', '/src/assets/UI/BeamMaker.png');
-        this.load.image('refreshBtn', '/src/assets/UI/RefreshBtn.png');
-        this.load.atlas('beamSheet', '/src/assets/UI/beamSheet.png', '/src/assets/UI/beamSheet.json');
-        this.load.json('db', '/src/data/db.json');
-    }
     setupEnemyUI = (enemy) => {
         if (!enemy) return;
         this.clearEnemyUI();

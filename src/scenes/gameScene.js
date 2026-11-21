@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import InputManager from "../controls/InputManager";
 import Particles from "../vfx/Particles";
 import EnemyReact from "./EnemyReact";
+import CameraSystem from "../systems/cameraSystem";
 import { delay } from "../utils/delay";
 import { registerBeamAnimations } from "../Animations/BeamAnimation";
 import { gameState } from "../data/gameState";
@@ -22,24 +23,7 @@ export default class GameScene extends Phaser.Scene {
         }
         this.enemyIndex = 0;
     }
-    preload() {
-        this.load.image('dun-gr', '/src/assets/tiles/dun-ground.png');
-        this.load.image('dun-bg', '/src/assets/tiles/bg2.png');
-        this.load.spritesheet('hero', '/src/assets/sprites/warrior-sps.png', { frameWidth: 69, frameHeight: 44 });
-        this.load.spritesheet('creeper', '/src/assets/sprites/creeper_sps.png', { frameWidth: 64, frameHeight: 64 });
-        this.load.image('sky', '/src/assets/tiles/sky.png');
-        this.load.spritesheet('ground', '/src/assets/tiles/OB_gr.png', { frameWidth: 64, frameHeight: 64 });
-        this.load.spritesheet('lamp', '/src/assets/sprites/lamp.png', { frameWidth: 16, frameHeight: 16 });
-        this.load.spritesheet('plant_top', '/src/assets/sprites/TallPlantTop.png', { frameWidth: 16, frameHeight: 8 });
-        this.load.spritesheet('plant_bot', '/src/assets/sprites/TallPlantBottom.png', { frameWidth: 16, frameHeight: 16 });
-        this.load.spritesheet('particles', '/src/assets/sprites/ParticlesSpritesheet.png', { frameWidth: 8, frameHeight: 8 });
-        this.load.spritesheet('pyroSrt', '/src/assets/sprites/pyroStart.png', { frameWidth: 64, frameHeight: 64 });
-        this.load.spritesheet('pyroMid', '/src/assets/sprites/pyroMid.png', { frameWidth: 64, frameHeight: 64 });
-        this.load.spritesheet('pyroEnd', '/src/assets/sprites/pyroEnd.png', { frameWidth: 64, frameHeight: 64 });
-        this.load.spritesheet('poisonBall', '/src/assets/sprites/PoisonBall.png', { frameWidth: 32, frameHeight: 32 });
-        this.load.spritesheet('particles2', '/src/assets/sprites/Particles.png', { frameWidth: 8, frameHeight: 8 });
-    }
-    async beamFire() {
+    async beamFire(beam) {
 
         this.beamContainer = this.add.container();
         this.beamContainer.setDepth(12);
@@ -50,7 +34,7 @@ export default class GameScene extends Phaser.Scene {
         beamS.play('startBeam1-init');
         this.beamContainer.add(beamS);
 
-        await delay(1000);
+        await delay(700);
         beamS.play('startBeam1-rep');
         for (let i = 0; i < 20; i++) {
             const el = this.add.sprite(beamS.x + 32 * (i + 1), beamS.y, 'pyroMid');
@@ -64,41 +48,80 @@ export default class GameScene extends Phaser.Scene {
         beamE.setScale(0.5);
         beamE.play('endBeam1');
         this.beamContainer.add(beamE);
+
+        await delay(500);
+        const currentBeam = beam || this.scene.get('uiScene')?.beamUI?.beam;
+        const appliesBurn = currentBeam?.core === 'pyro' || currentBeam?.core === 'magma' || !currentBeam?.core;
+        const appliesPoison = currentBeam?.core === 'litho';
+
+        if (appliesBurn && this.enemySprite?.active) {
+            this.hasActiveBurn = true;
+            this.particles.startBurn(this.enemySprite);
+        } else if (appliesPoison && this.enemySprite?.active) {
+            this.hasActivePoison = true;
+            this.particles.startPoison(this.enemySprite);
+        }
     }
     clearBeam() {
         this.beamContainer.destroy(true);
     }
     animations() {
-        this.anims.create({
-            key: 'idle',
-            frames: this.anims.generateFrameNumbers('hero', { start: 0, end: 5 }),
-            frameRate: 6,
-            repeat: -1
-        });
-        this.anims.create({
-            key: 'sprint-right',
-            frames: this.anims.generateFrameNumbers('hero', { start: 6, end: 11 }),
-            frameRate: 6,
-            repeat: -1
-        });
-        this.anims.create({
-            key: 'creeper-idle',
-            frames: this.anims.generateFrameNumbers('creeper', { start: 0, end: 2 }),
-            frameRate: 4,
-            repeat: -1
-        });
-        this.anims.create({
-            key: 'creeper-attack',
-            frames: this.anims.generateFrameNumbers('creeper', { start: 3, end: 11 }),
-            frameRate: 8,
-            repeat: 0
-        })
-        this.anims.create({
-            key: 'poisonBall',
-            frames: this.anims.generateFrameNumbers('poisonBall', { start: 0, end: 4 }),
-            frameRate: 10,
-            repeat: -1
-        })
+        if (!this.anims.exists('idle')) {
+            this.anims.create({
+                key: 'idle',
+                frames: this.anims.generateFrameNumbers('hero', { start: 0, end: 5 }),
+                frameRate: 6,
+                repeat: -1
+            });
+        }
+        if (!this.anims.exists('sprint-right')) {
+            this.anims.create({
+                key: 'sprint-right',
+                frames: this.anims.generateFrameNumbers('hero', { start: 6, end: 11 }),
+                frameRate: 6,
+                repeat: -1
+            });
+        }
+        if (!this.anims.exists('creeper-idle')) {
+            this.anims.create({
+                key: 'creeper-idle',
+                frames: this.anims.generateFrameNumbers('creeper', { start: 0, end: 2 }),
+                frameRate: 4,
+                repeat: -1
+            });
+        }
+        if (!this.anims.exists('creeper-attack')) {
+            this.anims.create({
+                key: 'creeper-attack',
+                frames: this.anims.generateFrameNumbers('creeper', { start: 3, end: 11 }),
+                frameRate: 8,
+                repeat: 0
+            });
+        }
+        if (!this.anims.exists('poisonBall')) {
+            this.anims.create({
+                key: 'poisonBall',
+                frames: this.anims.generateFrameNumbers('poisonBall', { start: 0, end: 4 }),
+                frameRate: 10,
+                repeat: -1
+            });
+        }
+        if (!this.anims.exists('fire_particle')) {
+            this.anims.create({
+                key: 'fire_particle',
+                frames: this.anims.generateFrameNumbers('particles2', { start: 0, end: 3 }),
+                frameRate: 12,
+                repeat: -1
+            });
+        }
+        if (!this.anims.exists('poison')) {
+            this.anims.create({
+                key: 'poison',
+                frames: this.anims.generateFrameNumbers('particles2', { start: 8, end: 11 }),
+                frameRate: 12,
+                repeat: -1
+            });
+        }
         registerBeamAnimations(this);
     }
     create() {
@@ -116,11 +139,10 @@ export default class GameScene extends Phaser.Scene {
         this.sky.setOrigin(0, 0);
 
         //Hero Rendering
-        if (!this.anims.exists('idle')) this.animations();
+        this.animations();
         this.hero = this.physics.add.sprite(96, 216, 'hero', 0);
         this.hero.setDepth(10);
         this.hero.setScale(2);
-        this.cameras.main.setRoundPixels(true);
         this.hero.play('idle');
         this.hero.setOrigin(0.5);
         this.hero.setCollideWorldBounds(true);
@@ -172,11 +194,10 @@ export default class GameScene extends Phaser.Scene {
 
         //Camera Setup
         this.physics.world.setBounds(0, 0, worldWidth, worldHeight);
-        this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
-        this.cameras.main.startFollow(this.hero, true, 0.08, 0.08);
+        this.cameraSystem = new CameraSystem(this);
+        this.cameraSystem.setup(this.hero, worldWidth, worldHeight);
 
         this.pauseState = false;
-        this.camShotRunning = false;
         this.controls = new InputManager(this);
 
         //UI Scene Events
@@ -185,9 +206,10 @@ export default class GameScene extends Phaser.Scene {
         uiScene.events.on('scene-over', () => {
             this.index++;
             this.reconstruction(this.index);
-            this.resetCamera();
+            this.cameraSystem.resetCamera();
         });
         this.enemyReact = new EnemyReact(this);
+        uiScene.events.off('Enemy-turn');
         uiScene.events.on('Enemy-turn', async () => {
             if (!this.enemySprite.active) {
                 uiScene.beamUI.disable();
@@ -197,6 +219,7 @@ export default class GameScene extends Phaser.Scene {
             await delay(500);
             this.enemyReact.Attack(this.enemySprite);
         });
+        this.events.off('enemy-attack-over');
         this.events.on('enemy-attack-over', () => {
             if (!this.enemySprite.active) return;
             uiScene.beamUI.enable();
@@ -204,30 +227,74 @@ export default class GameScene extends Phaser.Scene {
             uiScene.beamUI.shop.hideShop();
         });
 
+        // Continuous Status Effects VFX tracking
+        this.hasActiveBurn = false;
+        this.hasActivePoison = false;
 
+        this.checkEnemyStatusVFX = () => {
+            if (!this.enemySprite || !this.enemySprite.active) {
+                if (this.hasActiveBurn) {
+                    this.hasActiveBurn = false;
+                    this.particles.stopBurn(true);
+                }
+                if (this.hasActivePoison) {
+                    this.hasActivePoison = false;
+                    this.particles.stopPoison(true);
+                }
+                return;
+            }
+
+            const hasBurn = Boolean(gameState.enemy?.status?.some(s => s.type === 'burn'));
+            if (hasBurn !== this.hasActiveBurn) {
+                this.hasActiveBurn = hasBurn;
+                if (hasBurn) {
+                    this.particles.startBurn(this.enemySprite);
+                } else {
+                    this.particles.stopBurn();
+                }
+            }
+
+            const hasPoison = Boolean(gameState.enemy?.status?.some(s => s.type === 'poison'));
+            if (hasPoison !== this.hasActivePoison) {
+                this.hasActivePoison = hasPoison;
+                if (hasPoison) {
+                    this.particles.startPoison(this.enemySprite);
+                } else {
+                    this.particles.stopPoison();
+                }
+            }
+        };
+
+        if (this.onEnemyUpdatedHandler) {
+            gameState.off('enemy-updated', this.onEnemyUpdatedHandler);
+        }
+        this.onEnemyUpdatedHandler = () => {
+            this.checkEnemyStatusVFX();
+        };
+        gameState.on('enemy-updated', this.onEnemyUpdatedHandler);
+
+        this.events.once('shutdown', () => {
+            if (this.onEnemyUpdatedHandler) {
+                gameState.off('enemy-updated', this.onEnemyUpdatedHandler);
+            }
+            this.particles.stopBurn(true);
+            this.particles.stopPoison(true);
+        });
+    }
+    get camShotRunning() {
+        return this.cameraSystem ? this.cameraSystem.camShotRunning : false;
+    }
+    set camShotRunning(val) {
+        if (this.cameraSystem) this.cameraSystem.camShotRunning = val;
     }
     camShot(player, enemy) {
-        const cam = this.cameras.main;
-        this.pauseState = true;
-        this.camShotRunning = true;
-        cam.stopFollow();
-        cam.pan(enemy.x, enemy.y, 600, 'Sine.easeInOut');
-        cam.zoomTo(1.4, 600, 'Sine.easeInOut');
-        this.time.delayedCall(700, () => {
-            this.fitInCamera(player, enemy);
-        })
+        this.cameraSystem.camShot(player, enemy);
     }
     fitInCamera(player, enemy) {
-        const cam = this.cameras.main;
-        const midX = (player.x + enemy.x) / 2;
-        const midY = (player.y + enemy.y) / 2;
-        cam.pan(midX, midY, 500, 'Sine.easeInOut');
-        cam.zoomTo(1, 500, 'Sine.easeInOut');
+        this.cameraSystem.fitInCamera(player, enemy);
     }
     resetCamera() {
-        this.cameras.main.startFollow(this.hero, true, 0.5, 0.5);
-        this.camShotRunning = false;
-        this.pauseState = false;
+        this.cameraSystem.resetCamera();
     }
     reconstruction(index) {
 
@@ -239,7 +306,7 @@ export default class GameScene extends Phaser.Scene {
         gameState.setEnemy(this.enemyList[this.enemyIndex]);
 
         this.physics.world.setBounds(960 * index, 0, 2880, 540);
-        this.cameras.main.setBounds(960 * index, 0, 2880, 540);
+        this.cameraSystem.setBounds(960 * index, 0, 2880, 540);
 
         this.groundGroup.clear(true, true);
 
@@ -269,14 +336,18 @@ export default class GameScene extends Phaser.Scene {
         this.physics.add.collider(this.enemySprite, this.groundGroup);
         this.enemySprite.setDepth(3);
 
-
+        this.hasActiveBurn = false;
+        this.hasActivePoison = false;
+        this.particles?.stopBurn(true);
+        this.particles?.stopPoison(true);
+        this.checkEnemyStatusVFX();
 
         this.objectsConstruct(index);
 
     }
     objectsConstruct(index) {
         this.physics.world.setBounds(960 * index, 0, 2880, 540);
-        this.cameras.main.setBounds(960 * index, 0, 2880, 540);
+        this.cameraSystem.setBounds(960 * index, 0, 2880, 540);
         let n = 0;
 
         for (let i = 1; n < 2000; i++) {
@@ -297,13 +368,15 @@ export default class GameScene extends Phaser.Scene {
 
     }
     update() {
+        this.particles?.update();
+        this.checkEnemyStatusVFX();
         if (this.enemySprite.active) {
             const distance = Phaser.Math.Distance.Between(this.hero.x, this.hero.y, this.enemySprite.x, this.enemySprite.y);
-            if (distance < 576 && !this.camShotRunning) {
+            if (distance < 576 && !this.cameraSystem.camShotRunning) {
                 this.hero.setVelocityX(0);
                 this.hero.play('idle');
                 this.heroState = 'idle';
-                this.camShot(this.hero, this.enemySprite);
+                this.cameraSystem.camShot(this.hero, this.enemySprite);
                 this.time.delayedCall(2000, () => {
                     const uiScene = this.scene.get('uiScene');
                     uiScene?.startCombat();
@@ -318,7 +391,7 @@ export default class GameScene extends Phaser.Scene {
                 this.hero.play('sprint-right', true);
                 this.heroState = 'runR';
             }
-            this.hero.setVelocityX(900);
+            this.hero.setVelocityX(300);
         }
         else if (this.controls.isMovingLeft) {
             if (this.heroState !== 'runL') {

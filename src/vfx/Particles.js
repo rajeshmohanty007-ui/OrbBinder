@@ -51,19 +51,142 @@ export default class Particles {
         ambientParticles.setDepth(3);           // Set depth between background and hero
 
     }
+    startBurn(target) {
+        if (this.burnEmitter && this.burnEmitter.active) {
+            return this.burnEmitter;
+        }
+        const x = target?.x ?? 0;
+        const y = target?.y ?? 0;
+
+        this.burnEmitter = this.scene.add.particles(x, y + 15, 'particles2', {
+            frame: 0,
+            anim: 'fire_particle',
+            lifespan: { min: 400, max: 700 },
+            speedX: { min: -25, max: 25 },
+            speedY: { min: -60, max: -20 },
+            scale: { start: 2.2, end: 0.6 },
+            alpha: { start: 0.9, end: 0 },
+            frequency: 90,
+            quantity: 1,
+            blendMode: 'ADD'
+        });
+        this.burnEmitter.setDepth(15);
+        this.burnTarget = target;
+        return this.burnEmitter;
+    }
+
+    stopBurn(immediate = false) {
+        if (!this.burnEmitter) return;
+        const emitter = this.burnEmitter;
+        this.burnEmitter = null;
+        this.burnTarget = null;
+
+        if (emitter.active) {
+            if (immediate) {
+                emitter.destroy();
+                return;
+            }
+            emitter.stop();
+            this.scene.time.delayedCall(750, () => {
+                if (emitter.active) {
+                    emitter.destroy();
+                }
+            });
+        }
+    }
+
+    startPoison(target) {
+        if (this.poisonEmitter && this.poisonEmitter.active) {
+            return this.poisonEmitter;
+        }
+        const x = target?.x ?? 0;
+        const y = target?.y ?? 0;
+
+        this.poisonEmitter = this.scene.add.particles(x, y + 15, 'particles2', {
+            frame: 8,
+            anim: 'poison',
+            lifespan: { min: 400, max: 700 },
+            speedX: { min: -25, max: 25 },
+            speedY: { min: -60, max: -20 },
+            scale: { start: 2.2, end: 0.6 },
+            alpha: { start: 0.9, end: 0 },
+            frequency: 90,
+            quantity: 1,
+            blendMode: 'ADD'
+        });
+        this.poisonEmitter.setDepth(15);
+        this.poisonTarget = target;
+        return this.poisonEmitter;
+    }
+
+    stopPoison(immediate = false) {
+        if (!this.poisonEmitter) return;
+        const emitter = this.poisonEmitter;
+        this.poisonEmitter = null;
+        this.poisonTarget = null;
+
+        if (emitter.active) {
+            if (immediate) {
+                emitter.destroy();
+                return;
+            }
+            emitter.stop();
+            this.scene.time.delayedCall(750, () => {
+                if (emitter.active) {
+                    emitter.destroy();
+                }
+            });
+        }
+    }
+
+    update() {
+        if (this.burnEmitter?.active && this.burnTarget?.active) {
+            this.burnEmitter.setPosition(this.burnTarget.x, this.burnTarget.y + 15);
+        }
+        if (this.poisonEmitter?.active && this.poisonTarget?.active) {
+            this.poisonEmitter.setPosition(this.poisonTarget.x, this.poisonTarget.y + 15);
+        }
+    }
+
     burnfx(x, y) {
         const emitter = this.scene.add.particles(x, y, 'particles2', {
-            frame: 0,
-            speed: 100,
-            scale: 0.2,
-            lifespan: 500,
-            quantity: 20,
-            blendMode: 'ADD',
+            anim: 'fire_particle',
+            lifespan: { min: 450, max: 750 },
+            speedX: { min: -40, max: 40 },
+            speedY: { min: -75, max: -20 },
+            scale: { start: 2.2, end: 0.6 },
+            alpha: { start: 1, end: 0 },
+            emitting: false,
+            blendMode: 'ADD'
         });
         emitter.setDepth(15);
-        emitter.emitParticle(10);
-        setTimeout(() => {
-            emitter.destroy();
-        }, 500);
+        emitter.explode(16);
+        this.scene.time.delayedCall(850, () => {
+            if (emitter.active) {
+                emitter.destroy();
+            }
+        });
+    }
+    firefx(x, y) {
+        return this.burnfx(x, y);
+    }
+    poisonfx(x, y) {
+        const emitter = this.scene.add.particles(x, y, 'particles2', {
+            anim: 'poison',
+            lifespan: { min: 450, max: 750 },
+            speedX: { min: -40, max: 40 },
+            speedY: { min: -75, max: -20 },
+            scale: { start: 2.2, end: 0.6 },
+            alpha: { start: 1, end: 0 },
+            emitting: false,
+            blendMode: 'ADD'
+        });
+        emitter.setDepth(15);
+        emitter.explode(16);
+        this.scene.time.delayedCall(850, () => {
+            if (emitter.active) {
+                emitter.destroy();
+            }
+        });
     }
 }

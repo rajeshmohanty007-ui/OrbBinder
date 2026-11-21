@@ -1,7 +1,7 @@
-import StartScene from "./scenes/start.js"
+import BootScene from "./scenes/bootScene.js";
+import StartScene from "./scenes/start.js";
 import LevelsScene from "./scenes/levels.js";
 import GameScene from "./scenes/gameScene.js";
-import EnemyReactScene from "./scenes/EnemyReact.js";
 import EndScene from "./scenes/end.js";
 import uiScene from "./scenes/uiScene.js";
 import PauseScene from "./scenes/pause.js";
@@ -21,11 +21,11 @@ const config = {
         arcade: { gravity: { x: 0, y: 800 }, debug: false }
     },
     scene: [
+        BootScene,
         StartScene,
         LevelsScene,
         GameScene,
         uiScene,
-        EnemyReactScene,
         EndScene,
         PauseScene
     ]

@@ -7,7 +7,6 @@ export default class EndScene extends Phaser.Scene {
         this.end = data.status;
         this.level = data.level;
     }
-    preload() { }
     goToStart() {
         this.scene.stop('GameScene');
         this.scene.stop('uiScene');

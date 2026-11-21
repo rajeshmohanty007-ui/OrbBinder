@@ -2,11 +2,6 @@ export default class PauseScene extends Phaser.Scene {
     constructor() {
         super('PauseScene');
     }
-    preload() {
-        this.load.image('exit', '/src/assets/UI/exit.png');
-        this.load.image('potion', '/src/assets/UI/potion.png');
-        this.load.image('resume2', '/src/assets/UI/forW.png');
-    }
     create() {
         const shade = this.add.rectangle(480, 270, 2880, 540, 0x000000, 0.5);
         this.pauseState = false;

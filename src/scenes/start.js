@@ -77,15 +77,6 @@ export default class StartScene extends Phaser.Scene {
             this.open(key);
         })
     }
-    preload() {
-        this.load.image("start", '/src/assets/UI/st.png');
-        this.load.image("char", '/src/assets/UI/ch.png');
-        this.load.image("settings", '/src/assets/UI/se.png');
-        this.load.image("trophy", '/src/assets/UI/tr.png');
-        this.load.image("resume", '/src/assets/UI/pl.png');
-        this.load.image("back", '/src/assets/UI/back.png');
-        this.load.image('bg', '/src/assets/UI/bg.png');
-    }
     create() {
         this.registry.set('initialCoins', 40);
         if (this.isPortrait()) {

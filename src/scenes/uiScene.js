@@ -74,32 +74,50 @@ export default class uiScene extends Phaser.Scene {
         this.coin = this.add.image(100, 40, 'pauseCoin', 1);
         this.coinText = this.add.text(124, 32, this.coinCount, { fontSize: 16 });
 
+        this.isGameEnding = false;
         this.controls = new InputManager(this);
 
-        gameState.on('enemy-updated', async (enemy) => {
+        this.onEnemyUpdated = async (enemy) => {
             await delay(900);
+            if (!this.sys?.isActive()) return;
             if (this.EhpBar) this.EhpBar.setHP(enemy.health, 1000);
             if (this.EspBar) this.EspBar.setSP(enemy.shield, 1000);
 
             if (this.enemyHpCounter) this.enemyHpCounter.setValue(enemy.health, 1000);
             if (this.enemySpCounter) this.enemySpCounter.setValue(enemy.shield, 1000);
-            this.statusSystem.updateStatus(enemy, this.enemyStatusBox);
-        });
+            if (this.enemyStatusBox?.scene) {
+                this.statusSystem.updateStatus(enemy, this.enemyStatusBox);
+            }
+        };
 
-        gameState.on('player-updated', (player) => {
+        this.onPlayerUpdated = (player) => {
+            if (!this.sys?.isActive()) return;
             this.hpBar.setHP(player.health, 1900);
             this.spBar.setSP(player.shield, 1900);
             this.hpcounter.setValue(player.health, 1900);
             this.spcounter.setValue(player.shield, 1900);
             this.statusSystem.updateStatus(player, this.playerStatusBox);
-        });
+        };
 
-        gameState.on('player-dead', () => {
+        this.onPlayerDead = () => {
+            if (this.isGameEnding || !this.sys?.isActive()) return;
+            this.isGameEnding = true;
+            this.beamUI?.disable();
             this.time.delayedCall(1000, () => {
-                this.scene.pause('GameScene');
-                this.scene.pause('uiScene');
-                this.scene.start('EndScene', 'lose');
+                if (!this.sys?.isActive()) return;
+                this.scene.stop('GameScene');
+                this.scene.start('EndScene', { status: 'lose', level: this.level });
             });
+        };
+
+        gameState.on('enemy-updated', this.onEnemyUpdated);
+        gameState.on('player-updated', this.onPlayerUpdated);
+        gameState.on('player-dead', this.onPlayerDead);
+
+        this.events.once('shutdown', () => {
+            gameState.off('enemy-updated', this.onEnemyUpdated);
+            gameState.off('player-updated', this.onPlayerUpdated);
+            gameState.off('player-dead', this.onPlayerDead);
         });
 
         // Initialize BeamUI Component
@@ -117,6 +135,7 @@ export default class uiScene extends Phaser.Scene {
 
         // Event listeners for shop selections and scene progression
         this.events.on('scene-over', (coins) => {
+            if (!this.sys?.isActive() || this.isGameEnding) return;
             this.coinCount = coins;
             this.coinText.setText(this.coinCount);
             this.endCombat();
@@ -129,15 +148,9 @@ export default class uiScene extends Phaser.Scene {
     }
 
     update(time, delta) {
+        if (this.isGameEnding) return;
         if (this.beamUI) {
             this.beamUI.update(time, delta);
-        }
-
-        if (this.controls.jumpJustPressed) {
-            gameState.damagePlayer(10, 0);
-        }
-        if (Phaser.Input.Keyboard.JustDown(this.controls.keys.up) || Phaser.Input.Keyboard.JustDown(this.controls.keys.arrowUp)) {
-            gameState.damagePlayer(0, 6);
         }
     }
 }

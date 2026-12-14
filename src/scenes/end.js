@@ -4,8 +4,13 @@ export default class EndScene extends Phaser.Scene {
         super('EndScene');
     }
     init(data) {
-        this.end = data.status;
-        this.level = data.level;
+        if (typeof data === 'string') {
+            this.end = data;
+            this.level = undefined;
+        } else {
+            this.end = data?.status;
+            this.level = data?.level;
+        }
     }
     goToStart() {
         this.scene.stop('GameScene');
@@ -13,7 +18,12 @@ export default class EndScene extends Phaser.Scene {
         this.scene.start('StartScene');
     }
     win() {
-        localStorage.setItem("level", this.level);
+        const clearedLevel = Number(this.level);
+        const savedLevel = Number(localStorage.getItem("level"));
+        const currentSaved = Number.isFinite(savedLevel) ? savedLevel : 0;
+        if (Number.isFinite(clearedLevel) && clearedLevel > currentSaved) {
+            localStorage.setItem("level", clearedLevel);
+        }
 
         this.shade = this.add.rectangle(480, 270, 960, 540, 0x000000, 0.6);
         this.panel = this.add.rectangle(480, 270, 500, 250, 0x4f4fff);

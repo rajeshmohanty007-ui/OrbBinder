@@ -52,6 +52,7 @@ export default class BeamUI {
         this.messageSystem = new MessageSystem(this.scene);
         this.timer = new Timer(this.scene, 250, 530, 500, 10, 8000, 0xfff000, () => {
             this.timer.hide();
+            if (!this.scene?.sys?.isActive() || this.scene.isGameEnding) return;
             if (this.beam.core) {
                 this.beamAnimation();
             } else {
@@ -76,21 +77,23 @@ export default class BeamUI {
 
         // Adding Refresh Buttons
         this.refreshBtn = this.scene.add.container(336, 351);
-        const refreshCore = this.scene.add.image(0, 0, 'refreshBtn');
-        refreshCore.setOrigin(0, 0);
-        refreshCore.setDisplaySize(48, 48);
-        const refreshParticle = this.scene.add.image(0, 48, 'refreshBtn');
-        refreshParticle.setOrigin(0, 0);
-        refreshParticle.setDisplaySize(48, 48);
-        refreshCore.setInteractive({ useHandCursor: true });
-        refreshCore.on('pointerdown', () => {
+        this.refreshCoreBtn = this.scene.add.image(0, 0, 'refreshBtn');
+        this.refreshCoreBtn.setOrigin(0, 0);
+        this.refreshCoreBtn.setDisplaySize(48, 48);
+        this.refreshParticleBtn = this.scene.add.image(0, 48, 'refreshBtn');
+        this.refreshParticleBtn.setOrigin(0, 0);
+        this.refreshParticleBtn.setDisplaySize(48, 48);
+        this.refreshCoreBtn.setInteractive({ useHandCursor: true });
+        this.refreshCoreBtn.on('pointerdown', () => {
+            if (this.beamAnimationRunning) return;
             this.partRender.refreshCore(this.cores);
         });
-        refreshParticle.setInteractive({ useHandCursor: true });
-        refreshParticle.on('pointerdown', () => {
+        this.refreshParticleBtn.setInteractive({ useHandCursor: true });
+        this.refreshParticleBtn.on('pointerdown', () => {
+            if (this.beamAnimationRunning) return;
             this.partRender.refreshParticle(this.particles);
         });
-        this.refreshBtn.add([refreshCore, refreshParticle]);
+        this.refreshBtn.add([this.refreshCoreBtn, this.refreshParticleBtn]);
 
         // Adding UI elements
         this.coreContainer = this.scene.add.container(384, 351);
@@ -132,11 +135,15 @@ export default class BeamUI {
 
     enable() {
         this.fireBeamBtn?.setInteractive({ useHandCursor: true });
+        this.refreshCoreBtn?.setInteractive({ useHandCursor: true });
+        this.refreshParticleBtn?.setInteractive({ useHandCursor: true });
         this.partRender.refresh();
     }
 
     disable() {
         this.fireBeamBtn?.disableInteractive();
+        this.refreshCoreBtn?.disableInteractive();
+        this.refreshParticleBtn?.disableInteractive();
         this.timer?.hide();
     }
 
@@ -182,34 +189,53 @@ export default class BeamUI {
 
     async beamAnimation() {
         if (this.beamAnimationRunning) return;
+        if (!this.scene?.sys?.isActive() || this.scene.isGameEnding) return;
         this.fireBeamBtn.disableInteractive();
+        this.refreshCoreBtn?.disableInteractive();
+        this.refreshParticleBtn?.disableInteractive();
         this.beamAnimationRunning = true;
         const GameScene = this.scene.scene.get('GameScene');
-        if (!GameScene) return;
+        if (!GameScene || !GameScene.sys?.isActive()) {
+            this.beamAnimationRunning = false;
+            return;
+        }
 
-        GameScene.beamFire(this.beam);
+        GameScene.beamFire({ ...this.beam });
 
         await this.damageHandler();
+        if (!this.scene?.sys?.isActive() || !GameScene?.sys?.isActive()) {
+            this.beamAnimationRunning = false;
+            return;
+        }
 
         await delay(2000);
+        if (!this.scene?.sys?.isActive() || !GameScene?.sys?.isActive()) {
+            this.beamAnimationRunning = false;
+            return;
+        }
 
         GameScene.clearBeam();
         this.clearBeam();
 
+        if (gameState.player.health <= 0 || this.scene.isGameEnding) {
+            this.close();
+            return;
+        }
+
         if (gameState.enemy.health <= 0) {
-            GameScene.enemySprite.destroy();
-            this.scene.coinCount += 60;
-            this.scene.coinText.setText(this.scene.coinCount);
-            if (this.scene.coinCount >= 100) {
-                this.scene.scene.pause('GameScene');
-                this.scene.scene.pause('uiScene');
-                this.scene.scene.start('EndScene', { status: "win", level: this.scene.level });
-                return;
+            if (GameScene.enemySprite?.active) {
+                GameScene.enemySprite.destroy();
             }
+            const reward = gameState.enemy?.reward ?? 0;
+            this.scene.coinCount += reward;
+            this.scene.coinText.setText(this.scene.coinCount);
             this.scene.events.emit('scene-over', this.scene.coinCount);
             this.close();
         } else {
             await delay(500);
+            if (!this.scene?.sys?.isActive() || !GameScene?.sys?.isActive() || gameState.player.health <= 0 || this.scene.isGameEnding) {
+                return;
+            }
             this.scene.events.emit('Enemy-turn');
         }
     }

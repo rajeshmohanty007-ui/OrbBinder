@@ -5,6 +5,7 @@ import EnemyReact from "./EnemyReact";
 import CameraSystem from "../systems/cameraSystem";
 import { delay } from "../utils/delay";
 import { registerBeamAnimations } from "../Animations/BeamAnimation";
+import { getBeamConfig } from "../data/beamMapping";
 import { gameState } from "../data/gameState";
 import level1 from "../data/levels/level1.json";
 
@@ -15,44 +16,51 @@ export default class GameScene extends Phaser.Scene {
     init(data) {
         if (Array.isArray(data)) {
             this.enemyList = data;
+            this.levelNumber = 1;
         } else if (data && data.levelData) {
             this.enemyList = data.levelData;
-            this.levelNumber = data.level;
+            this.levelNumber = data.level ?? 1;
         } else {
             this.enemyList = null;
+            this.levelNumber = 1;
         }
         this.enemyIndex = 0;
     }
     async beamFire(beam) {
+        const currentBeam = beam || this.scene.get('uiScene')?.beamUI?.beam;
+        const coreName = currentBeam?.core;
+        const { textures, anims } = getBeamConfig(coreName);
 
         this.beamContainer = this.add.container();
         this.beamContainer.setDepth(12);
 
-        const beamS = this.add.sprite(this.hero.x, this.hero.y - 10, 'pyroSrt');
+        const beamS = this.add.sprite(this.hero.x, this.hero.y - 10, textures.start);
         beamS.setOrigin(0, 0);
         beamS.setScale(0.5);
-        beamS.play('startBeam1-init');
+        beamS.play(anims.startInit);
         this.beamContainer.add(beamS);
 
         await delay(700);
-        beamS.play('startBeam1-rep');
+        if (!this.beamContainer || !this.beamContainer.scene || !beamS.active) return;
+
+        beamS.play(anims.startRep);
         for (let i = 0; i < 20; i++) {
-            const el = this.add.sprite(beamS.x + 32 * (i + 1), beamS.y, 'pyroMid');
+            const el = this.add.sprite(beamS.x + 32 * (i + 1), beamS.y, textures.mid);
             el.setOrigin(0, 0);
             el.setScale(0.5);
-            el.play('midBeam1');
+            el.play(anims.mid);
             this.beamContainer.add(el);
         }
-        const beamE = this.add.sprite(beamS.x + 32 * 21, beamS.y, 'pyroEnd');
+        const beamE = this.add.sprite(beamS.x + 32 * 21, beamS.y, textures.end);
         beamE.setOrigin(0, 0);
         beamE.setScale(0.5);
-        beamE.play('endBeam1');
+        beamE.play(anims.end);
         this.beamContainer.add(beamE);
 
         await delay(500);
-        const currentBeam = beam || this.scene.get('uiScene')?.beamUI?.beam;
-        const appliesBurn = currentBeam?.core === 'pyro' || currentBeam?.core === 'magma' || !currentBeam?.core;
-        const appliesPoison = currentBeam?.core === 'litho';
+        if (!this.sys?.isActive()) return;
+        const appliesBurn = coreName === 'pyro' || coreName === 'magma' || !coreName;
+        const appliesPoison = coreName === 'litho';
 
         if (appliesBurn && this.enemySprite?.active) {
             this.hasActiveBurn = true;
@@ -63,7 +71,10 @@ export default class GameScene extends Phaser.Scene {
         }
     }
     clearBeam() {
-        this.beamContainer.destroy(true);
+        if (this.beamContainer) {
+            this.beamContainer.destroy(true);
+            this.beamContainer = null;
+        }
     }
     animations() {
         if (!this.anims.exists('idle')) {
@@ -172,12 +183,13 @@ export default class GameScene extends Phaser.Scene {
         }
         this.physics.add.collider(this.hero, this.groundGroup);
 
-        //Objects Rendering
+        //Camera & Objects Setup
+        this.cameraSystem = new CameraSystem(this);
         this.objectsConstruct(this.index);
         this.particles.AmbientParticles();
         //Launching UI
         this.scene.launch('uiScene', this.levelNumber);
-        this.scene.bringToTop(10);
+        this.scene.bringToTop('uiScene');
 
         //Enemy Rendering
         this.enemySprite = this.physics.add.sprite(1920, 216, 'creeper');
@@ -194,7 +206,6 @@ export default class GameScene extends Phaser.Scene {
 
         //Camera Setup
         this.physics.world.setBounds(0, 0, worldWidth, worldHeight);
-        this.cameraSystem = new CameraSystem(this);
         this.cameraSystem.setup(this.hero, worldWidth, worldHeight);
 
         this.pauseState = false;
@@ -202,30 +213,39 @@ export default class GameScene extends Phaser.Scene {
 
         //UI Scene Events
         const uiScene = this.scene.get('uiScene');
-        uiScene.events.off('scene-over');
-        uiScene.events.on('scene-over', () => {
+        this.onSceneOverHandler = () => {
+            if (!this.sys?.isActive() || gameState.player.health <= 0 || uiScene.isGameEnding) return;
             this.index++;
-            this.reconstruction(this.index);
-            this.cameraSystem.resetCamera();
-        });
+            const hasNextWave = this.reconstruction(this.index);
+            if (hasNextWave) {
+                this.cameraSystem.resetCamera();
+            }
+        };
+        uiScene.events.off('scene-over');
+        uiScene.events.on('scene-over', this.onSceneOverHandler);
         this.enemyReact = new EnemyReact(this);
-        uiScene.events.off('Enemy-turn');
-        uiScene.events.on('Enemy-turn', async () => {
-            if (!this.enemySprite.active) {
-                uiScene.beamUI.disable();
+        this.onEnemyTurnHandler = async () => {
+            if (!this.sys?.isActive() || !this.enemySprite?.active || gameState.player.health <= 0 || uiScene.isGameEnding) {
+                uiScene.beamUI?.disable();
                 return;
             }
             uiScene.beamUI.disable();
             await delay(500);
+            if (!this.sys?.isActive() || !this.enemySprite?.active || gameState.player.health <= 0 || uiScene.isGameEnding) {
+                return;
+            }
             this.enemyReact.Attack(this.enemySprite);
-        });
-        this.events.off('enemy-attack-over');
-        this.events.on('enemy-attack-over', () => {
-            if (!this.enemySprite.active) return;
+        };
+        uiScene.events.off('Enemy-turn');
+        uiScene.events.on('Enemy-turn', this.onEnemyTurnHandler);
+        this.onEnemyAttackOverHandler = () => {
+            if (!this.sys?.isActive() || !this.enemySprite?.active || gameState.player.health <= 0 || uiScene.isGameEnding) return;
             uiScene.beamUI.enable();
             uiScene.beamUI.timer.restart();
             uiScene.beamUI.shop.hideShop();
-        });
+        };
+        this.events.off('enemy-attack-over');
+        this.events.on('enemy-attack-over', this.onEnemyAttackOverHandler);
 
         // Continuous Status Effects VFX tracking
         this.hasActiveBurn = false;
@@ -277,6 +297,14 @@ export default class GameScene extends Phaser.Scene {
             if (this.onEnemyUpdatedHandler) {
                 gameState.off('enemy-updated', this.onEnemyUpdatedHandler);
             }
+            const activeUiScene = this.scene.get('uiScene');
+            if (activeUiScene?.events) {
+                if (this.onSceneOverHandler) activeUiScene.events.off('scene-over', this.onSceneOverHandler);
+                if (this.onEnemyTurnHandler) activeUiScene.events.off('Enemy-turn', this.onEnemyTurnHandler);
+            }
+            if (this.onEnemyAttackOverHandler) {
+                this.events.off('enemy-attack-over', this.onEnemyAttackOverHandler);
+            }
             this.particles.stopBurn(true);
             this.particles.stopPoison(true);
         });
@@ -300,8 +328,9 @@ export default class GameScene extends Phaser.Scene {
 
         this.enemyIndex++;
         if (this.enemyIndex >= this.enemyList.length) {
-            this.scene.start('EndScene', 'win');
-            return;
+            this.scene.stop('uiScene');
+            this.scene.start('EndScene', { status: 'win', level: this.levelNumber });
+            return false;
         }
         gameState.setEnemy(this.enemyList[this.enemyIndex]);
 
@@ -343,11 +372,12 @@ export default class GameScene extends Phaser.Scene {
         this.checkEnemyStatusVFX();
 
         this.objectsConstruct(index);
+        return true;
 
     }
     objectsConstruct(index) {
         this.physics.world.setBounds(960 * index, 0, 2880, 540);
-        this.cameraSystem.setBounds(960 * index, 0, 2880, 540);
+        this.cameraSystem?.setBounds(960 * index, 0, 2880, 540);
         let n = 0;
 
         for (let i = 1; n < 2000; i++) {
@@ -378,8 +408,11 @@ export default class GameScene extends Phaser.Scene {
                 this.heroState = 'idle';
                 this.cameraSystem.camShot(this.hero, this.enemySprite);
                 this.time.delayedCall(2000, () => {
+                    if (!this.sys?.isActive() || !this.enemySprite?.active || gameState.player.health <= 0) return;
                     const uiScene = this.scene.get('uiScene');
-                    uiScene?.startCombat();
+                    if (uiScene?.sys?.isActive() && !uiScene.isGameEnding) {
+                        uiScene.startCombat();
+                    }
                 })
             }
         }

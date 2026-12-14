@@ -62,13 +62,17 @@ export default class EnemyReact {
                 poisonBall.destroy();
             }
 
+            if (!enemy.active || !this.scene?.sys?.isActive() || gameState.player.health <= 0) {
+                return;
+            }
+
             gameState.damagePlayer(damage.health, damage.shield);
             this.scene.events.emit('enemy-attack', damage);
 
-            if (enemy.active) {
+            if (enemy.active && this.scene?.sys?.isActive() && gameState.player.health > 0) {
                 enemy.play('creeper-idle');
+                this.scene.events.emit('enemy-attack-over');
             }
-            this.scene.events.emit('enemy-attack-over');
         } finally {
             if (poisonBall && poisonBall.active) {
                 poisonBall.destroy();

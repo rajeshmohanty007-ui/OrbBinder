@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { BEAM_ASSET_MAP } from "../data/beamMapping";
 
 export default class BootScene extends Phaser.Scene {
     constructor() {
@@ -38,7 +39,7 @@ export default class BootScene extends Phaser.Scene {
         this.load.image("settings", '/src/assets/UI/se.png');
         this.load.image("trophy", '/src/assets/UI/tr.png');
         this.load.image("resume", '/src/assets/UI/pl.png');
-        this.load.image("back", '/src/assets/UI/back.png');
+        this.load.image("back", '/src/assets/UI/Back.png');
         this.load.image('bg', '/src/assets/UI/bg.png');
 
         // --- Game Scene Assets ---
@@ -52,9 +53,11 @@ export default class BootScene extends Phaser.Scene {
         this.load.spritesheet('plant_top', '/src/assets/sprites/TallPlantTop.png', { frameWidth: 16, frameHeight: 8 });
         this.load.spritesheet('plant_bot', '/src/assets/sprites/TallPlantBottom.png', { frameWidth: 16, frameHeight: 16 });
         this.load.spritesheet('particles', '/src/assets/sprites/ParticlesSpritesheet.png', { frameWidth: 8, frameHeight: 8 });
-        this.load.spritesheet('pyroSrt', '/src/assets/sprites/pyroStart.png', { frameWidth: 64, frameHeight: 64 });
-        this.load.spritesheet('pyroMid', '/src/assets/sprites/pyroMid.png', { frameWidth: 64, frameHeight: 64 });
-        this.load.spritesheet('pyroEnd', '/src/assets/sprites/pyroEnd.png', { frameWidth: 64, frameHeight: 64 });
+        Object.values(BEAM_ASSET_MAP).forEach(({ textures, paths }) => {
+            this.load.spritesheet(textures.start, paths.start, { frameWidth: 64, frameHeight: 64 });
+            this.load.spritesheet(textures.mid, paths.mid, { frameWidth: 64, frameHeight: 64 });
+            this.load.spritesheet(textures.end, paths.end, { frameWidth: 64, frameHeight: 64 });
+        });
         this.load.spritesheet('poisonBall', '/src/assets/sprites/PoisonBall.png', { frameWidth: 32, frameHeight: 32 });
         this.load.spritesheet('particles2', '/src/assets/sprites/Particles.png', { frameWidth: 8, frameHeight: 8 });
 

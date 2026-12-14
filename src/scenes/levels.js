@@ -40,7 +40,8 @@ export default class LevelsScene extends Phaser.Scene {
         const stepX = 140;
         const stepY = 140;
 
-        const currentLevel = localStorage.getItem("level") || 0;
+        const parsedLevel = Number(localStorage.getItem("level"));
+        const currentLevel = Number.isFinite(parsedLevel) ? parsedLevel : 0;
 
         for (let i = 1; i <= 10; i++) {
             const col = (i - 1) % cols;
@@ -51,12 +52,12 @@ export default class LevelsScene extends Phaser.Scene {
             const isUnlocked = i <= (Number(currentLevel) + 1);
 
             // Level Button Container
-            const btnBg = this.add.rectangle(x, y, 100, 100, isUnlocked ? 0x1a2b5c : 0x202020ff, 0.9);
+            const btnBg = this.add.rectangle(x, y, 100, 100, isUnlocked ? 0x1a2b5c : 0x202020, 0.9);
 
             if (isUnlocked) {
                 btnBg.setStrokeStyle(3, 0xffd700);
             } else {
-                btnBg.setStrokeStyle(3, 0x202020ff);
+                btnBg.setStrokeStyle(3, 0x202020);
             }
 
             const btnText = this.add.text(x, y, i.toString(), {

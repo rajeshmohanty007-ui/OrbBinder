@@ -99,7 +99,7 @@ export default class Shop {
             this.scene.textBubbleVfx.showText("Already Selected " + type, 790, 454, 1000, "arial", "24px", "#000", "#ff0000");
             return;
         }
-        else if (this.scene.coinMap[name] >= this.scene.coinCount) {
+        else if (this.scene.coinMap[name] > this.scene.coinCount) {
             this.scene.textBubbleVfx.showText("Not Enough Money", 790, 454, 1000, "arial", "24px", "#000", "#ff0000");
             return;
         }

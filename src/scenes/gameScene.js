@@ -3,6 +3,7 @@ import InputManager from "../controls/InputManager";
 import Particles from "../vfx/Particles";
 import EnemyReact from "./EnemyReact";
 import CameraSystem from "../systems/cameraSystem";
+import ParallaxBackground from "../systems/ParallaxBackground";
 import { delay } from "../utils/delay";
 import { registerBeamAnimations } from "../Animations/BeamAnimation";
 import { getBeamConfig } from "../data/beamMapping";
@@ -142,12 +143,8 @@ export default class GameScene extends Phaser.Scene {
         const worldWidth = 2880;
         const worldHeight = 540;
 
-        //Sky Rendering
-        this.sky = this.add.image(0, 0, 'sky');
-        this.sky.setDisplaySize(960, 400);
-        this.sky.setDepth(0);
-        this.sky.setScrollFactor(0);
-        this.sky.setOrigin(0, 0);
+        //Sky, Clouds & Layered Parallax Environment
+        this.parallax = new ParallaxBackground(this);
 
         //Hero Rendering
         this.animations();
@@ -164,12 +161,12 @@ export default class GameScene extends Phaser.Scene {
 
         //Ground Rendering
         this.groundGroup = this.physics.add.staticGroup();
-        this.groundGroup.setDepth(2);
         const cols = 40;
         const rows = 3;
         for (let i = 0; i < cols; i++) {
             const tile = this.groundGroup.create(i * 64, 360, 'ground', 0);
             tile.setOrigin(0, 0);
+            tile.setDepth(2);
             tile.refreshBody();
             tile.setSize(64, 52);
             tile.setOffset(0, 12);
@@ -178,9 +175,11 @@ export default class GameScene extends Phaser.Scene {
             for (let j = 0; j < cols; j++) {
                 const tile = this.groundGroup.create(j * 64, 424 + i * 64, 'ground', 2);
                 tile.setOrigin(0, 0);
+                tile.setDepth(2);
                 tile.refreshBody();
             }
         }
+        this.groundGroup.setDepth(2);
         this.physics.add.collider(this.hero, this.groundGroup);
 
         //Camera & Objects Setup
@@ -307,6 +306,7 @@ export default class GameScene extends Phaser.Scene {
             }
             this.particles.stopBurn(true);
             this.particles.stopPoison(true);
+            this.parallax?.destroy();
         });
     }
     get camShotRunning() {
@@ -347,6 +347,7 @@ export default class GameScene extends Phaser.Scene {
             for (let j = 0; j < cols; j++) {
                 const tile = this.groundGroup.create(960 * index + j * grTileW, 360 + i * grTileW, 'ground', i == 0 ? 0 : 2);
                 tile.setOrigin(0, 0);
+                tile.setDepth(2);
                 tile.refreshBody();
                 if (i == 0) {
                     tile.setSize(64, 52);
@@ -378,6 +379,7 @@ export default class GameScene extends Phaser.Scene {
     objectsConstruct(index) {
         this.physics.world.setBounds(960 * index, 0, 2880, 540);
         this.cameraSystem?.setBounds(960 * index, 0, 2880, 540);
+        this.parallax?.syncWave(index);
         let n = 0;
 
         for (let i = 1; n < 2000; i++) {
@@ -397,7 +399,8 @@ export default class GameScene extends Phaser.Scene {
 
 
     }
-    update() {
+    update(time, delta) {
+        this.parallax?.update(delta);
         this.particles?.update();
         this.checkEnemyStatusVFX();
         if (this.enemySprite.active) {

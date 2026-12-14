@@ -41,6 +41,10 @@ export default class BootScene extends Phaser.Scene {
         this.load.image("resume", '/src/assets/UI/pl.png');
         this.load.image("back", '/src/assets/UI/Back.png');
         this.load.image('bg', '/src/assets/UI/bg.png');
+        this.load.image('menuBg', '/src/assets/UI/menu_bg.png');
+        this.load.spritesheet('hero_menu_idle', '/src/assets/sprites/hero_menu_idle.png', { frameWidth: 224, frameHeight: 224 });
+        this.load.spritesheet('menu_fire', '/src/assets/sprites/menu_fire.png', { frameWidth: 56, frameHeight: 72 });
+        this.load.spritesheet('menu_water', '/src/assets/sprites/menu_water.png', { frameWidth: 232, frameHeight: 72 });
 
         // --- Game Scene Assets ---
         this.load.image('dun-gr', '/src/assets/tiles/dun-ground.png');
@@ -48,6 +52,16 @@ export default class BootScene extends Phaser.Scene {
         this.load.spritesheet('hero', '/src/assets/sprites/warrior-sps.png', { frameWidth: 69, frameHeight: 44 });
         this.load.spritesheet('creeper', '/src/assets/sprites/creeper_sps.png', { frameWidth: 64, frameHeight: 64 });
         this.load.image('sky', '/src/assets/tiles/sky.png');
+        this.load.image('pillar', '/src/assets/sprites/pillar.png');
+        this.load.image('pillar_broken', '/src/assets/sprites/pillar_broken.png');
+        this.load.image('stone_arch', '/src/assets/sprites/stone_arch.png');
+        this.load.image('stone_shrine', '/src/assets/sprites/stone_shrine.png');
+        this.load.image('stone_wall', '/src/assets/sprites/stone_wall.png');
+        this.load.image('far_ruins', '/src/assets/sprites/far_ruins.png');
+        this.load.image('fg_ruins', '/src/assets/sprites/fg_ruins.png');
+        this.load.image('fg_pillar', '/src/assets/sprites/fg_pillar.png');
+        this.load.image('clouds_far', '/src/assets/sprites/clouds_far.png');
+        this.load.image('clouds_near', '/src/assets/sprites/clouds_near.png');
         this.load.spritesheet('ground', '/src/assets/tiles/OB_gr.png', { frameWidth: 64, frameHeight: 64 });
         this.load.spritesheet('lamp', '/src/assets/sprites/lamp.png', { frameWidth: 16, frameHeight: 16 });
         this.load.spritesheet('plant_top', '/src/assets/sprites/TallPlantTop.png', { frameWidth: 16, frameHeight: 8 });

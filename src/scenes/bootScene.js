@@ -49,7 +49,7 @@ export default class BootScene extends Phaser.Scene {
         // --- Game Scene Assets ---
         this.load.image('dun-gr', '/src/assets/tiles/dun-ground.png');
         this.load.image('dun-bg', '/src/assets/tiles/bg2.png');
-        this.load.spritesheet('hero', '/src/assets/sprites/warrior-sps.png', { frameWidth: 69, frameHeight: 44 });
+        this.load.spritesheet('hero', '/src/assets/sprites/warrior-sps.png', { frameWidth: 48, frameHeight: 48 });
         this.load.spritesheet('creeper', '/src/assets/sprites/creeper_sps.png', { frameWidth: 64, frameHeight: 64 });
         this.load.image('sky', '/src/assets/tiles/sky.png');
         this.load.image('pillar', '/src/assets/sprites/pillar.png');

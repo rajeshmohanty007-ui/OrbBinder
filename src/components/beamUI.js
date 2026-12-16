@@ -144,29 +144,61 @@ export default class BeamUI {
     }
 
     updateRefreshButtons() {
-        const canReroll = !this.beamAnimationRunning && this.coinCount >= balance.rerollCost;
+        const canReroll = !this.beamAnimationRunning && this.menuEnabled !== false && this.coinCount >= balance.rerollCost;
         [this.refreshCoreBtn, this.refreshParticleBtn].forEach(btn => {
             if (!btn) return;
             if (canReroll) {
                 btn.setInteractive({ useHandCursor: true });
                 btn.setAlpha(1);
+                btn.clearTint();
             } else {
                 btn.disableInteractive();
                 btn.setAlpha(0.4);
+                btn.setTint(0x777777);
             }
         });
     }
 
-    enable() {
-        this.fireBeamBtn?.setInteractive({ useHandCursor: true });
+    setMenuOptionsMuted(muted) {
+        if (this.fireBeamBtn) {
+            if (muted) {
+                this.fireBeamBtn.disableInteractive();
+                this.fireBeamBtn.setAlpha(0.4);
+            } else {
+                this.fireBeamBtn.setInteractive({ useHandCursor: true });
+                this.fireBeamBtn.setAlpha(1);
+            }
+        }
+
+        this.parts?.forEach(container => {
+            container?.list?.forEach(child => {
+                if (child === this.selectionSystem?.highLighter) return;
+                if (muted) {
+                    child.disableInteractive();
+                    child.setAlpha(0.4);
+                    child.setTint?.(0x777777);
+                } else {
+                    child.setInteractive({ useHandCursor: true });
+                    child.setAlpha(1);
+                    child.clearTint?.();
+                }
+            });
+        });
+
         this.updateRefreshButtons();
+    }
+
+    enable() {
+        this.menuEnabled = true;
         this.partRender.refresh();
+        this.setMenuOptionsMuted(false);
     }
 
     disable() {
-        this.fireBeamBtn?.disableInteractive();
-        this.refreshCoreBtn?.disableInteractive();
-        this.refreshParticleBtn?.disableInteractive();
+        this.menuEnabled = false;
+        this.setMenuOptionsMuted(true);
+        this.shop?.hideShop();
+        this.selectionSystem?.clearSelection();
         this.timer?.hide();
     }
 
@@ -231,10 +263,8 @@ export default class BeamUI {
     async beamAnimation() {
         if (this.beamAnimationRunning) return;
         if (!this.scene?.sys?.isActive() || this.scene.isGameEnding) return;
-        this.fireBeamBtn.disableInteractive();
-        this.refreshCoreBtn?.disableInteractive();
-        this.refreshParticleBtn?.disableInteractive();
         this.beamAnimationRunning = true;
+        this.disable();
         const GameScene = this.scene.scene.get('GameScene');
         if (!GameScene || !GameScene.sys?.isActive()) {
             this.beamAnimationRunning = false;

@@ -292,7 +292,6 @@ export default class StartScene extends Phaser.Scene {
     }
 
     create() {
-        this.registry.set('initialCoins', 40);
         if (this.isPortrait()) {
             this.rotateMsg();
         } else {

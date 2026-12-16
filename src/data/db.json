@@ -1,314 +1,35 @@
 {
-    "core": {
-        "pyro": {
-            "element": "fire",
-            "damage": 45,
-            "effect": [
-                {
-                    "type": "burn",
-                    "value": 10,
-                    "duration": 3,
-                    "for": "enemy"
-                }
-            ],
-            "cost": 5
-        },
-        "blaze": {
-            "element": "fire",
-            "damage": 54,
-            "effect": [
-                {
-                    "type": "attack_down",
-                    "value": 20,
-                    "for": "enemy"
-                }
-            ],
-            "cost": 6
-        },
-        "magma": {
-            "element": "fire",
-            "damage": 60,
-            "effect": [
-                {
-                    "type": "burn",
-                    "value": 10,
-                    "duration": 3,
-                    "for": "enemy"
-                }
-            ],
-            "cost": 7
-        },
-        "flood": {
-            "element": "water",
-            "damage": 43,
-            "effect": [
-                {
-                    "type": "spGain",
-                    "value": 20,
-                    "for": "hero"
-                }
-            ],
-            "cost": 5
-        },
-        "aqua": {
-            "element": "water",
-            "damage": 49,
-            "effect": [
-                {
-                    "type": "spGain",
-                    "value": 40,
-                    "for": "hero"
-                }
-            ],
-            "cost": 6
-        },
-        "hydro": {
-            "element": "water",
-            "damage": 51,
-            "effect": [
-                {
-                    "type": "heal",
-                    "value": 50,
-                    "for": "hero"
-                }
-            ],
-            "cost": 7
-        },
-        "gale": {
-            "element": "wind",
-            "damage": 49,
-            "effect": [
-                {
-                    "type": "break_shield",
-                    "value": 20,
-                    "for": "enemy"
-                }
-            ],
-            "cost": 5
-        },
-        "cyclone": {
-            "element": "wind",
-            "damage": 56,
-            "effect": [
-                {
-                    "type": "attack_down",
-                    "value": 20,
-                    "for": "enemy"
-                }
-            ],
-            "cost": 6
-        },
-        "tornado": {
-            "element": "wind",
-            "damage": 61,
-            "effect": [
-                {
-                    "type": "break_shield",
-                    "value": 20,
-                    "for": "enemy"
-                }
-            ],
-            "cost": 7
-        },
-        "litho": {
-            "element": "earth",
-            "damage": 34,
-            "effect": [
-                {
-                    "type": "poison",
-                    "value": 12,
-                    "duration": 3,
-                    "for": "enemy"
-                }
-            ],
-            "cost": 5
-        },
-        "stone": {
-            "element": "earth",
-            "damage": 39,
-            "effect": [
-                {
-                    "type": "attack_down",
-                    "value": 20,
-                    "for": "enemy"
-                }
-            ],
-            "cost": 6
-        },
-        "flora": {
-            "element": "earth",
-            "damage": 45,
-            "effect": [
-                {
-                    "type": "heal",
-                    "value": 80,
-                    "for": "hero"
-                }
-            ],
-            "cost": 7
-        }
-    },
-    "particle": {
-        "amber": {
-            "element": "fire",
-            "el_damage": 20,
-            "damage": 7,
-            "cost": 1
-        },
-        "cinder": {
-            "element": "fire",
-            "damage": 10,
-            "effect": [
-                {
-                    "type": "attack_up",
-                    "value": 10,
-                    "for": "hero"
-                }
-            ],
-            "cost": 2
-        },
-        "ash": {
-            "element": "fire",
-            "damage": 15,
-            "effect": [
-                {
-                    "type": "attack_down",
-                    "value": 20,
-                    "for": "enemy"
-                }
-            ],
-            "cost": 3
-        },
-        "waves": {
-            "element": "water",
-            "damage": 2,
-            "effect": [
-                {
-                    "type": "remove",
-                    "value": "burn",
-                    "for": "hero"
-                }
-            ],
-            "cost": 1
-        },
-        "foam": {
-            "element": "water",
-            "el_damage": 30,
-            "damage": 4,
-            "cost": 2
-        },
-        "rain": {
-            "element": "water",
-            "damage": 6,
-            "effect": [
-                {
-                    "type": "remove",
-                    "value": "burn",
-                    "for": "hero"
-                },
-                {
-                    "type": "attack_down",
-                    "value": 20,
-                    "for": "enemy"
-                }
-            ],
-            "cost": 3
-        },
-        "zephyr": {
-            "element": "wind",
-            "damage": 5,
-            "effect": [
-                {
-                    "type": "remove",
-                    "value": "poison",
-                    "for": "hero"
-                }
-            ],
-            "cost": 1
-        },
-        "gust": {
-            "element": "wind",
-            "damage": 8,
-            "effect": [
-                {
-                    "type": "remove",
-                    "value": "poison",
-                    "for": "hero"
-                },
-                {
-                    "type": "attack_down",
-                    "value": 20,
-                    "for": "enemy"
-                }
-            ],
-            "cost": 2
-        },
-        "draft": {
-            "element": "wind",
-            "damage": 12,
-            "effect": [
-                {
-                    "type": "remove",
-                    "value": "poison",
-                    "for": "hero"
-                }
-            ],
-            "cost": 3
-        },
-        "leaves": {
-            "element": "earth",
-            "damage": 2,
-            "effect": [
-                {
-                    "type": "heal",
-                    "value": 54,
-                    "for": "hero"
-                }
-            ],
-            "cost": 1
-        },
-        "sand": {
-            "element": "earth",
-            "damage": 4,
-            "effect": [
-                {
-                    "type": "ignore",
-                    "value": "shield",
-                    "for": "enemy"
-                },
-                {
-                    "type": "attack_down",
-                    "value": 20,
-                    "for": "enemy"
-                }
-            ],
-            "cost": 2
-        },
-        "fossil": {
-            "element": "earth",
-            "damage": 5,
-            "effect": [
-                {
-                    "type": "heal",
-                    "value": 79,
-                    "for": "hero"
-                }
-            ],
-            "cost": 3
-        }
-    },
-    "rings": {
-        "yellow": {
-            "damage": 10,
-            "cost": 3
-        },
-        "purple": {
-            "damage": 17,
-            "cost": 4
-        },
-        "black": {
-            "damage": 25,
-            "cost": 5
-        }
-    }
+  "core": {
+    "pyro":    {"element":"fire",  "damage":42,"cost":6, "effect":[{"type":"burn","value":8,"duration":3,"for":"enemy"}]},
+    "blaze":   {"element":"fire",  "damage":50,"cost":8, "effect":[{"type":"attack_down","value":20,"duration":3,"for":"enemy"}]},
+    "magma":   {"element":"fire",  "damage":58,"cost":10,"effect":[{"type":"burn","value":10,"duration":3,"for":"enemy"}]},
+    "flood":   {"element":"water", "damage":42,"cost":6, "effect":[{"type":"spGain","value":8,"for":"hero"}]},
+    "aqua":    {"element":"water", "damage":48,"cost":8, "effect":[{"type":"spGain","value":10,"for":"hero"}]},
+    "hydro":   {"element":"water", "damage":44,"cost":10,"effect":[{"type":"heal","value":10,"for":"hero"}]},
+    "gale":    {"element":"wind",  "damage":44,"cost":6, "effect":[{"type":"break_shield","value":20,"for":"enemy"}]},
+    "cyclone": {"element":"wind",  "damage":52,"cost":8, "effect":[{"type":"attack_down","value":20,"duration":3,"for":"enemy"}]},
+    "tornado": {"element":"wind",  "damage":58,"cost":10,"effect":[{"type":"break_shield","value":35,"for":"enemy"}]},
+    "litho":   {"element":"earth", "damage":36,"cost":6, "effect":[{"type":"poison","value":8,"duration":3,"for":"enemy"}]},
+    "stone":   {"element":"earth", "damage":42,"cost":8, "effect":[{"type":"attack_down","value":20,"duration":3,"for":"enemy"}]},
+    "flora":   {"element":"earth", "damage":38,"cost":8, "effect":[{"type":"heal","value":14,"for":"hero"}]}
+  },
+  "particle": {
+    "amber":  {"element":"fire",  "damage":10,"cost":1},
+    "cinder": {"element":"fire",  "damage":5, "cost":3, "effect":[{"type":"attack_up","value":12,"duration":3,"for":"hero"}]},
+    "ash":    {"element":"fire",  "damage":7, "cost":3, "effect":[{"type":"attack_down","value":15,"duration":3,"for":"enemy"}]},
+    "waves":  {"element":"water", "damage":4, "cost":1, "effect":[{"type":"spGain","value":6,"for":"hero"}]},
+    "foam":   {"element":"water", "damage":16,"cost":2},
+    "rain":   {"element":"water", "damage":7, "cost":3, "effect":[{"type":"attack_down","value":15,"duration":3,"for":"enemy"}]},
+    "zephyr": {"element":"wind",  "damage":3, "cost":1, "effect":[{"type":"break_shield","value":8,"for":"enemy"}]},
+    "gust":   {"element":"wind",  "damage":5, "cost":2, "effect":[{"type":"attack_down","value":15,"duration":3,"for":"enemy"}]},
+    "draft":  {"element":"wind",  "damage":22,"cost":3},
+    "leaves": {"element":"earth", "damage":3, "cost":1, "effect":[{"type":"heal","value":4,"for":"hero"}]},
+    "sand":   {"element":"earth", "damage":6, "cost":2, "effect":[{"type":"poison","value":4,"duration":3,"for":"enemy"}]},
+    "fossil": {"element":"earth", "damage":4, "cost":3, "effect":[{"type":"heal","value":8,"for":"hero"}]}
+  },
+  "rings": {
+    "yellow": {"damage":5, "cost":2},
+    "purple": {"damage":9, "cost":4},
+    "black":  {"damage":14,"cost":7}
+  }
 }

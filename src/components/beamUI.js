@@ -1,9 +1,10 @@
 import Phaser from "phaser";
-import Calc from "../data/logics/damageCalculator";
+import { calculateBeamDamage } from "../data/logics/damageCalculator";
 import { updateStatus, applyStatus } from "../data/logics/status";
 import { coinMapping } from "../data/coinMapping";
 import { delay } from "../utils/delay";
 import { gameState } from "../data/gameState";
+import balance from "../data/balance.json";
 import SelectionSystem from "../systems/SelectionSytem";
 import Shop from "./Shop";
 import PartRender from "../systems/partRender";
@@ -50,7 +51,7 @@ export default class BeamUI {
         this.shop = new Shop(this);
         this.partRender = new PartRender(this);
         this.messageSystem = new MessageSystem(this.scene);
-        this.timer = new Timer(this.scene, 250, 530, 500, 10, 8000, 0xfff000, () => {
+        this.timer = new Timer(this.scene, 250, 530, 500, 10, balance.turnTimerSeconds * 1000, 0xfff000, () => {
             this.timer.hide();
             if (!this.scene?.sys?.isActive() || this.scene.isGameEnding) return;
             if (this.beam.core) {
@@ -83,17 +84,26 @@ export default class BeamUI {
         this.refreshParticleBtn = this.scene.add.image(0, 48, 'refreshBtn');
         this.refreshParticleBtn.setOrigin(0, 0);
         this.refreshParticleBtn.setDisplaySize(48, 48);
-        this.refreshCoreBtn.setInteractive({ useHandCursor: true });
         this.refreshCoreBtn.on('pointerdown', () => {
-            if (this.beamAnimationRunning) return;
+            if (this.beamAnimationRunning || this.coinCount < balance.rerollCost) return;
+            this.coinCount -= balance.rerollCost;
+            this.scene.coinText.setText(this.coinCount);
             this.partRender.refreshCore(this.cores);
+            this.selectionSystem.clearSelection();
+            this.shop.hideShop();
+            this.updateRefreshButtons();
         });
-        this.refreshParticleBtn.setInteractive({ useHandCursor: true });
         this.refreshParticleBtn.on('pointerdown', () => {
-            if (this.beamAnimationRunning) return;
+            if (this.beamAnimationRunning || this.coinCount < balance.rerollCost) return;
+            this.coinCount -= balance.rerollCost;
+            this.scene.coinText.setText(this.coinCount);
             this.partRender.refreshParticle(this.particles);
+            this.selectionSystem.clearSelection();
+            this.shop.hideShop();
+            this.updateRefreshButtons();
         });
         this.refreshBtn.add([this.refreshCoreBtn, this.refreshParticleBtn]);
+        this.updateRefreshButtons();
 
         // Adding UI elements
         this.coreContainer = this.scene.add.container(384, 351);
@@ -133,10 +143,23 @@ export default class BeamUI {
         this.selectionSystem?.clearSelection();
     }
 
+    updateRefreshButtons() {
+        const canReroll = !this.beamAnimationRunning && this.coinCount >= balance.rerollCost;
+        [this.refreshCoreBtn, this.refreshParticleBtn].forEach(btn => {
+            if (!btn) return;
+            if (canReroll) {
+                btn.setInteractive({ useHandCursor: true });
+                btn.setAlpha(1);
+            } else {
+                btn.disableInteractive();
+                btn.setAlpha(0.4);
+            }
+        });
+    }
+
     enable() {
         this.fireBeamBtn?.setInteractive({ useHandCursor: true });
-        this.refreshCoreBtn?.setInteractive({ useHandCursor: true });
-        this.refreshParticleBtn?.setInteractive({ useHandCursor: true });
+        this.updateRefreshButtons();
         this.partRender.refresh();
     }
 
@@ -168,23 +191,41 @@ export default class BeamUI {
     }
 
     async damageHandler() {
-        let damage = await Calc(this.beam.core, this.beam.particle, this.beam.ring);
-        if (gameState.player.status.some(e => e.type === "attack_up")) damage *= 1.2;
-        if (gameState.player.status.some(e => e.type === "attack_down")) damage *= 0.8;
-        const shDamage = Math.min(gameState.enemy.shield, damage * 0.7);
+        const result = calculateBeamDamage({
+            core: this.beam.core,
+            particle: this.beam.particle,
+            ring: this.beam.ring,
+            playerStatus: gameState.player.status,
+            enemy: gameState.enemy
+        });
 
-        gameState.enemy.shield = Math.max(0, gameState.enemy.shield - shDamage);
-        gameState.enemy.health = Math.max(0, gameState.enemy.health - (damage - shDamage));
+        if (balance.DEBUG_BALANCE) {
+            console.table([{
+                core: result.core,
+                particle: result.particle,
+                ring: result.ring,
+                base: result.base,
+                particleBonus: result.particleBonus,
+                ringDmg: result.ringDmg,
+                resonance: result.resonance,
+                attackUp: result.attackUp,
+                elementMult: result.elementMult,
+                final: result.final,
+                shieldDmg: result.shieldDmg,
+                hpDmg: result.hpDmg
+            }]);
+        }
+
+        gameState.enemy.shield = Math.max(0, gameState.enemy.shield - result.shieldDmg);
+        gameState.enemy.health = Math.max(0, gameState.enemy.health - result.hpDmg);
 
         await updateStatus(gameState.player, gameState.enemy, this.beam);
         await applyStatus(gameState.player, gameState.enemy, this.scene.heroFeed, this.scene.enemyFeed);
 
         gameState.notifyAll();
 
-        const hpdamage = Math.round(damage - shDamage);
-        const spdamage = Math.round(shDamage);
-        if (hpdamage > 0) this.scene.enemyFeed.AddDamage("HP -" + hpdamage);
-        if (spdamage > 0) this.scene.enemyFeed.AddDamage("SP -" + spdamage);
+        if (result.hpDmg > 0) this.scene.enemyFeed.AddDamage("HP -" + result.hpDmg);
+        if (result.shieldDmg > 0) this.scene.enemyFeed.AddDamage("SP -" + result.shieldDmg);
     }
 
     async beamAnimation() {
@@ -227,7 +268,7 @@ export default class BeamUI {
                 GameScene.enemySprite.destroy();
             }
             const reward = gameState.enemy?.reward ?? 0;
-            this.scene.coinCount += reward;
+            this.scene.coinCount = Math.min(balance.coinCap, this.scene.coinCount + reward);
             this.scene.coinText.setText(this.scene.coinCount);
             this.scene.events.emit('scene-over', this.scene.coinCount);
             this.close();

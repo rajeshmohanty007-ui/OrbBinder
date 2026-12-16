@@ -1,20 +1,20 @@
 [
     {
         "name": "Creeper",
-        "health": 100,
-        "shield": 50,
+        "health": 305,
+        "shield": 200,
         "element": "earth",
-        "attack": 15,
-        "absorption": 0.6,
-        "reward": 50
+        "attack": 11,
+        "absorption": 0.5,
+        "reward": 12
     },
     {
         "name": "Creeper",
-        "health": 150,
-        "shield": 100,
+        "health": 375,
+        "shield": 250,
         "element": "earth",
-        "attack": 15,
-        "absorption": 0.6,
-        "reward": 50
+        "attack": 12,
+        "absorption": 0.5,
+        "reward": 12
     }
 ]

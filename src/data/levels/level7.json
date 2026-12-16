@@ -1,20 +1,20 @@
 [
     {
         "name": "Torrent Strider",
-        "health": 200,
-        "shield": 125,
+        "health": 240,
+        "shield": 165,
         "element": "water",
-        "attack": 26,
-        "absorption": 0.7,
-        "reward": 80
+        "attack": 19,
+        "absorption": 0.62,
+        "reward": 24
     },
     {
         "name": "Cyclone Drake",
-        "health": 280,
-        "shield": 200,
+        "health": 380,
+        "shield": 250,
         "element": "wind",
-        "attack": 28,
-        "absorption": 0.72,
-        "reward": 80
+        "attack": 22,
+        "absorption": 0.62,
+        "reward": 24
     }
 ]

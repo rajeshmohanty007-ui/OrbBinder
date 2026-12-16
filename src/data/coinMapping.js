@@ -1,10 +1,7 @@
-let D = null;
+import db from "./db.json";
+
 export async function loadData() {
-    if (!D) {
-        const res = await fetch('/src/data/db.json');
-        D = await res.json();
-    }
-    return D;
+    return db;
 }
 export async function coinMapping() {
     const data = await loadData();

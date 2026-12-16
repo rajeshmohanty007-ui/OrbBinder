@@ -95,16 +95,16 @@ export default class Shop {
             particle: [16, 71],
             ring: [76, 72]
         }
+        const cost = this.scene.coinMap[name];
         if (this.scene.beam[type]) {
             this.scene.textBubbleVfx.showText("Already Selected " + type, 790, 454, 1000, "arial", "24px", "#000", "#ff0000");
             return;
         }
-        else if (this.scene.coinMap[name] > this.scene.coinCount) {
+        else if (!(cost <= this.scene.coinCount)) {
             this.scene.textBubbleVfx.showText("Not Enough Money", 790, 454, 1000, "arial", "24px", "#000", "#ff0000");
             return;
         }
         else {
-            const cost = this.scene.coinMap[name];
             this.scene.coinCount -= cost;
             this.scene.textBubbleVfx.showText(`-${cost}`, 658 + 132, 358 + 96, 1000, "Fantasy", "32px", null, "#ef2828ff");
             this.scene.textBubbleVfx.BreatheStop(el);

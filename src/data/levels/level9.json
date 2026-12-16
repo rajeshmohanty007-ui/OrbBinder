@@ -1,20 +1,20 @@
 [
     {
         "name": "Vortex Chimera",
-        "health": 250,
-        "shield": 165,
+        "health": 295,
+        "shield": 195,
         "element": "wind",
-        "attack": 30,
-        "absorption": 0.75,
-        "reward": 90
+        "attack": 23,
+        "absorption": 0.66,
+        "reward": 28
     },
     {
         "name": "Abyssal Leviathan",
-        "health": 345,
-        "shield": 240,
+        "health": 305,
+        "shield": 210,
         "element": "water",
-        "attack": 32,
-        "absorption": 0.78,
-        "reward": 95
+        "attack": 27,
+        "absorption": 0.66,
+        "reward": 28
     }
 ]

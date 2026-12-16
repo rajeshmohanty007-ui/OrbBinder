@@ -1,0 +1,22 @@
+{
+  "startingCoins": 24,
+  "coinsPerTurn": 12,
+  "coinCap": 40,
+  "rerollCost": 1,
+  "turnTimerSeconds": 12,
+  "playerMaxHealth": 100,
+  "playerMaxShield": 100,
+  "playerAbsorption": 0.5,
+  "resonanceMultiplier": 1.10,
+  "enrageStartTurn": 5,
+  "enragePerTurn": 0.15,
+  "statusDefaultDuration": 3,
+  "minDistinctCoreElementsInShop": 3,
+  "DEBUG_BALANCE": true,
+  "elementMatrix": {
+    "fire":  {"fire":1,    "wind":1.5, "earth":1,   "water":0.75},
+    "wind":  {"fire":0.75, "wind":1,   "earth":1.5, "water":1},
+    "earth": {"fire":1,    "wind":0.75,"earth":1,   "water":1.5},
+    "water": {"fire":1.5,  "wind":1,   "earth":0.75,"water":1}
+  }
+}

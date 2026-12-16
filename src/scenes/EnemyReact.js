@@ -1,7 +1,9 @@
-import Phaser from "phaser";
 import { delay } from "../utils/delay";
 import { projectileMotion } from "../utils/physics";
 import { gameState } from "../data/gameState";
+import balance from "../data/balance.json";
+import { calculateEnemyAttack } from "../data/logics/damageCalculator";
+import { decrementAttackStatuses } from "../data/logics/status";
 
 export default class EnemyReact {
     constructor(scene) {
@@ -15,14 +17,7 @@ export default class EnemyReact {
 
         let poisonBall = null;
         try {
-            const baseAttack = gameState.enemy?.attack ?? 25;
-            let healthDmg = baseAttack;
-            let shieldDmg = Math.max(5, Math.round(baseAttack * 0.4));
-            if (gameState.enemy?.status?.some(e => e.type === "attack_down")) {
-                healthDmg = Math.round(healthDmg * 0.8);
-                shieldDmg = Math.round(shieldDmg * 0.8);
-            }
-            const damage = { health: healthDmg, shield: shieldDmg };
+            const baseAttack = gameState.enemy?.attack ?? 0;
             enemy.play('creeper-attack');
             await delay(500);
 
@@ -66,7 +61,38 @@ export default class EnemyReact {
                 return;
             }
 
+            const result = calculateEnemyAttack({
+                attack: baseAttack,
+                turnInFight: gameState.turnInFight,
+                enemyStatus: gameState.enemy?.status ?? [],
+                playerShield: gameState.player.shield
+            });
+
+            if (balance.DEBUG_BALANCE) {
+                console.table([{
+                    attack: result.attack,
+                    enrage: result.enrage,
+                    attackDown: result.attackDown,
+                    dmg: result.dmg,
+                    shDmg: result.shDmg,
+                    hpDmg: result.hpDmg
+                }]);
+            }
+
+            const damage = { health: result.hpDmg, shield: result.shDmg };
             gameState.damagePlayer(damage.health, damage.shield);
+            decrementAttackStatuses(gameState.player, gameState.enemy);
+
+            const uiScene = this.scene.scene.get('uiScene');
+            if (uiScene?.sys?.isActive() && uiScene.statusSystem) {
+                if (uiScene.playerStatusBox?.scene) {
+                    uiScene.statusSystem.updateStatus(gameState.player, uiScene.playerStatusBox);
+                }
+                if (uiScene.enemyStatusBox?.scene) {
+                    uiScene.statusSystem.updateStatus(gameState.enemy, uiScene.enemyStatusBox);
+                }
+            }
+
             this.scene.events.emit('enemy-attack', damage);
 
             if (enemy.active && this.scene?.sys?.isActive() && gameState.player.health > 0) {

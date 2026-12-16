@@ -1,22 +1,27 @@
-let D = null;
-async function loadData() {
-    if (!D) {
-        const res = await fetch('/src/data/db.json');
-        D = await res.json()
-    }
-    return D;
-}
+import db from "../db.json";
+import balance from "../balance.json";
+
+const DURATION_EFFECT_TYPES = new Set(["burn", "poison", "attack_down", "attack_up"]);
 
 const addOrRefresh = (state, effect) => {
     const existing = state.status.find(e => e.type === effect.type);
-    if (existing) {
-        if (existing.duration) existing.duration = effect.duration;
-        else if (effect.value) existing.value += effect.value;
-    }
-    else {
+    if (DURATION_EFFECT_TYPES.has(effect.type)) {
+        const duration = effect.duration ?? balance.statusDefaultDuration;
+        if (existing) {
+            existing.value = Math.max(existing.value ?? 0, effect.value ?? 0);
+            existing.duration = duration;
+        } else {
+            state.status.push({ ...effect, duration });
+        }
+    } else if (existing) {
+        if (effect.value) {
+            existing.value = (existing.value ?? 0) + effect.value;
+        }
+    } else {
         state.status.push({ ...effect });
     }
-}
+};
+
 const Effects = {
     burn: async (state, effect, feed) => {
         state.health = Math.max(0, state.health - effect.value);
@@ -30,40 +35,38 @@ const Effects = {
     },
     heal: async (state, effect, feed) => {
         await feed.AddHealing("Heal + " + effect.value);
-        state.health = Math.min(state.maxHP, state.health + effect.value);
+        const maxHP = state.maxHP ?? balance.playerMaxHealth;
+        state.health = Math.min(maxHP, state.health + effect.value);
     },
     spGain: async (state, effect, feed) => {
         await feed.AddHealing("SP + " + effect.value);
-        state.shield += effect.value;
+        const maxShield = state.maxShield ?? balance.playerMaxShield;
+        state.shield = Math.min(maxShield, state.shield + effect.value);
     },
     break_shield: async (state, effect, feed) => {
-        await feed.AddDamage("SP Break");
-        state.shield = 0;
+        await feed.AddDamage("SP -" + effect.value);
+        state.shield = Math.max(0, state.shield - effect.value);
     }
-}
+};
 
 export async function updateStatus(strikerStatus, enemyStatus, beam) {
-    const data = await loadData();
-    const core1 = data.core[beam.core];
-    const particle1 = data.particle[beam.particle];
+    const core1 = beam?.core ? db.core[beam.core] : null;
+    const particle1 = beam?.particle ? db.particle[beam.particle] : null;
 
     core1?.effect?.forEach(effect => {
-        if (effect.for == "hero") {
+        if (effect.for === "hero") {
             addOrRefresh(strikerStatus, effect);
-        }
-        else {
+        } else {
             addOrRefresh(enemyStatus, effect);
         }
-    })
+    });
     particle1?.effect?.forEach(effect => {
-        if (effect.for == "hero") {
+        if (effect.for === "hero") {
             addOrRefresh(strikerStatus, effect);
-        }
-        else {
+        } else {
             addOrRefresh(enemyStatus, effect);
         }
-    })
-
+    });
 }
 
 export async function applyStatus(strikerStatus, enemyStatus, heroFeed, enemyFeed) {
@@ -84,5 +87,27 @@ export async function applyStatus(strikerStatus, enemyStatus, heroFeed, enemyFee
                 enemyStatus.status = enemyStatus.status.filter(e => e !== effect);
             }
         }
+    }
+}
+
+/**
+ * Decrement duration of attack_up (on hero) and attack_down (on enemy) after each enemy attack.
+ */
+export function decrementAttackStatuses(player, enemy) {
+    if (player?.status) {
+        player.status.forEach(effect => {
+            if (effect.type === "attack_up" && typeof effect.duration === "number") {
+                effect.duration -= 1;
+            }
+        });
+        player.status = player.status.filter(effect => effect.type !== "attack_up" || effect.duration > 0);
+    }
+    if (enemy?.status) {
+        enemy.status.forEach(effect => {
+            if (effect.type === "attack_down" && typeof effect.duration === "number") {
+                effect.duration -= 1;
+            }
+        });
+        enemy.status = enemy.status.filter(effect => effect.type !== "attack_down" || effect.duration > 0);
     }
 }

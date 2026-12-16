@@ -1,20 +1,20 @@
 [
     {
         "name": "Elder Creeper",
-        "health": 280,
-        "shield": 185,
+        "health": 295,
+        "shield": 195,
         "element": "earth",
-        "attack": 32,
-        "absorption": 0.78,
-        "reward": 100
+        "attack": 25,
+        "absorption": 0.68,
+        "reward": 30
     },
     {
         "name": "Prismatic Overlord",
-        "health": 380,
-        "shield": 250,
+        "health": 325,
+        "shield": 220,
         "element": "fire",
-        "attack": 35,
-        "absorption": 0.8,
-        "reward": 120
+        "attack": 29,
+        "absorption": 0.68,
+        "reward": 30
     }
 ]

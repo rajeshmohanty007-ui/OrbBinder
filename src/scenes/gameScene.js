@@ -8,6 +8,7 @@ import { delay } from "../utils/delay";
 import { registerBeamAnimations } from "../Animations/BeamAnimation";
 import { getBeamConfig } from "../data/beamMapping";
 import { gameState } from "../data/gameState";
+import { validateLevelElements } from "../data/levelLoader";
 import level1 from "../data/levels/level1.json";
 
 export default class GameScene extends Phaser.Scene {
@@ -199,6 +200,7 @@ export default class GameScene extends Phaser.Scene {
         if (!this.enemyList || !this.enemyList.length) {
             this.enemyList = level1;
         }
+        validateLevelElements(this.enemyList, this.levelNumber);
         this.enemyIndex = 0;
         gameState.reset();
         gameState.setEnemy(this.enemyList[this.enemyIndex]);
@@ -239,6 +241,7 @@ export default class GameScene extends Phaser.Scene {
         uiScene.events.on('Enemy-turn', this.onEnemyTurnHandler);
         this.onEnemyAttackOverHandler = () => {
             if (!this.sys?.isActive() || !this.enemySprite?.active || gameState.player.health <= 0 || uiScene.isGameEnding) return;
+            uiScene.onPlayerTurnStart();
             uiScene.beamUI.enable();
             uiScene.beamUI.timer.restart();
             uiScene.beamUI.shop.hideShop();

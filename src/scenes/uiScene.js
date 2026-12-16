@@ -8,6 +8,7 @@ import StatusSystem from "../utils/statusManager";
 import FeedText from "../vfx/feedText";
 import { gameState } from "../data/gameState";
 import BeamUI from "../components/beamUI";
+import balance from "../data/balance.json";
 
 export default class uiScene extends Phaser.Scene {
     constructor() {
@@ -70,7 +71,7 @@ export default class uiScene extends Phaser.Scene {
         // Coins
         this.coinContainer = this.add.rectangle(100, 28, 64, 24, 0x000000, 1);
         this.coinContainer.setOrigin(0, 0);
-        this.coinCount = this.registry.get('initialCoins');
+        this.coinCount = balance.startingCoins;
         this.coin = this.add.image(100, 40, 'pauseCoin', 1);
         this.coinText = this.add.text(124, 32, this.coinCount, { fontSize: 16 });
 
@@ -123,9 +124,21 @@ export default class uiScene extends Phaser.Scene {
         // Initialize BeamUI Component
         this.beamUI = new BeamUI(this);
 
+        this.onPlayerTurnStart = () => {
+            gameState.turnInFight += 1;
+            gameState.turnInLevel += 1;
+            if (gameState.turnInLevel > 1) {
+                this.coinCount = Math.min(balance.coinCap, this.coinCount + balance.coinsPerTurn);
+                this.coinText.setText(this.coinCount);
+            }
+            this.beamUI?.updateRefreshButtons();
+        };
+
         this.startCombat = () => {
+            this.onPlayerTurnStart();
             this.beamUI.open();
             this.setupEnemyUI(gameState.enemy);
+            this.statusSystem.updateStatus(gameState.player, this.playerStatusBox);
         };
 
         this.endCombat = () => {
@@ -142,9 +155,9 @@ export default class uiScene extends Phaser.Scene {
             this.statusSystem.updateStatus(gameState.player, this.playerStatusBox);
         });
 
-        this.events.on('core_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount); });
-        this.events.on('particle_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount); });
-        this.events.on('ring_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount); });
+        this.events.on('core_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount); this.beamUI?.updateRefreshButtons(); });
+        this.events.on('particle_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount); this.beamUI?.updateRefreshButtons(); });
+        this.events.on('ring_selected', coins => { this.coinCount = coins; this.coinText.setText(this.coinCount); this.beamUI?.updateRefreshButtons(); });
     }
 
     update(time, delta) {

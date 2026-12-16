@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import balance from "./balance.json";
 
 class GameStateManager extends Phaser.Events.EventEmitter {
     constructor() {
@@ -7,40 +8,44 @@ class GameStateManager extends Phaser.Events.EventEmitter {
     }
 
     reset() {
+        this.turnInFight = 0;
+        this.turnInLevel = 0;
         this.player = {
-            maxHP: 100,
-            health: 100,
-            shield: 100,
-            maxShield: 100,
+            maxHP: balance.playerMaxHealth,
+            health: balance.playerMaxHealth,
+            shield: balance.playerMaxShield,
+            maxShield: balance.playerMaxShield,
             status: [],
             element: null
         };
         this.enemy = {
             name: "Creeper",
-            maxHP: 300,
-            health: 300,
+            maxHP: 305,
+            health: 305,
             shield: 200,
             maxShield: 200,
             status: [],
             element: "earth",
-            attack: 15,
-            absorption: 0.6,
-            reward: 50
+            attack: 11,
+            absorption: 0.5,
+            reward: 12
         };
     }
 
     setEnemy(enemyData) {
+        this.turnInFight = 0;
+        this.player.status = [];
         this.enemy = {
             name: enemyData.name ?? "Creeper",
-            maxHP: enemyData.maxHP ?? enemyData.health ?? 300,
-            health: enemyData.health ?? 300,
+            maxHP: enemyData.maxHP ?? enemyData.health ?? 305,
+            health: enemyData.health ?? 305,
             shield: enemyData.shield ?? 200,
             maxShield: enemyData.maxShield ?? enemyData.shield ?? 200,
             status: enemyData.status ? [...enemyData.status] : [],
             element: enemyData.element || "earth",
-            attack: enemyData.attack ?? 15,
-            absorption: enemyData.absorption ?? 0.6,
-            reward: enemyData.reward ?? 50
+            attack: enemyData.attack ?? 11,
+            absorption: enemyData.absorption ?? 0.5,
+            reward: enemyData.reward ?? 12
         };
         this.emit('enemy-updated', this.enemy);
     }

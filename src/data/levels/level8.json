@@ -1,20 +1,20 @@
 [
     {
         "name": "Obsidian Behemoth",
-        "health": 225,
-        "shield": 145,
+        "health": 300,
+        "shield": 200,
         "element": "earth",
-        "attack": 28,
-        "absorption": 0.72,
-        "reward": 85
+        "attack": 24,
+        "absorption": 0.64,
+        "reward": 26
     },
     {
         "name": "Infernal Colossus",
-        "health": 310,
-        "shield": 220,
+        "health": 320,
+        "shield": 215,
         "element": "fire",
-        "attack": 30,
-        "absorption": 0.75,
-        "reward": 85
+        "attack": 27,
+        "absorption": 0.64,
+        "reward": 26
     }
 ]

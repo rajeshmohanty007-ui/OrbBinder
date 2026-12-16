@@ -9,8 +9,7 @@ export default class StatusSystem {
         "attack_down": 3,
         "attack_up": 2,
         "break_shield": 10,
-        "spGain": 8,
-        "ignore": 9
+        "spGain": 8
     }
     updateStatus(entity, container) {
         container.removeAll(true);

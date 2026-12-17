@@ -1,9 +1,17 @@
 import Phaser from "phaser";
 import { registerAtmosphereShaders } from "../shaders/AtmosphereShaders";
+import LevelsBackdrop from "../systems/LevelsBackdrop";
 
 export default class StartScene extends Phaser.Scene {
     constructor() {
         super('StartScene');
+    }
+
+    init(data) {
+        this.startAtLevels = Boolean(data?.startAtLevels);
+        this.initCloudsFarX = data?.cloudsFarX ?? 0;
+        this.initCloudsNearX = data?.cloudsNearX ?? 0;
+        this.isTransitioning = false;
     }
 
     isPortrait() {
@@ -86,16 +94,18 @@ export default class StartScene extends Phaser.Scene {
             this.starSky.setDepth(0.1);
         }
 
-        // 3. Gently drifting upper-sky cloud strips (clipped cleanly above stone arch top y=116)
-        this.cloudsFar = this.add.tileSprite(480, 0, 960, 112, 'clouds_far');
+        // 3. Gently drifting upper-sky cloud strips spanning Start + Levels panorama
+        this.cloudsFar = this.add.tileSprite(960, 0, 1920, 112, 'clouds_far');
         this.cloudsFar.setOrigin(0.5, 0);
         this.cloudsFar.setTileScale(2, 2);
+        this.cloudsFar.tilePositionX = this.initCloudsFarX;
         this.cloudsFar.tilePositionY = 16;
         this.cloudsFar.setDepth(0.2);
 
-        this.cloudsNear = this.add.tileSprite(480, 0, 960, 112, 'clouds_near');
+        this.cloudsNear = this.add.tileSprite(960, 0, 1920, 112, 'clouds_near');
         this.cloudsNear.setOrigin(0.5, 0);
         this.cloudsNear.setTileScale(2, 2);
+        this.cloudsNear.tilePositionX = this.initCloudsNearX;
         this.cloudsNear.tilePositionY = 32;
         this.cloudsNear.setDepth(0.3);
 
@@ -107,13 +117,13 @@ export default class StartScene extends Phaser.Scene {
         }
 
         // 5. Looping Spritesheets: Hanging lantern, swaying plants, water spring, fire brazier
-        const lamp = this.add.sprite(172, 202, 'lamp', 0);
+        const lamp = this.add.sprite(172, 188, 'lamp', 0);
         lamp.setOrigin(0.5, 0);
         lamp.setScale(2);
         lamp.setDepth(2);
         lamp.play('menu-lamp-flicker');
 
-        const lampGlow = this.add.circle(172, 218, 34, 0xffaa33, 0.16);
+        const lampGlow = this.add.circle(172, 204, 34, 0xffaa33, 0.16);
         lampGlow.setBlendMode(Phaser.BlendModes.ADD);
         lampGlow.setDepth(1.8);
         this.tweens.add({
@@ -147,12 +157,12 @@ export default class StartScene extends Phaser.Scene {
         water.play('menu-water-loop');
 
         // Fire brazier seated flush on broken pillar cap
-        const brazier = this.add.sprite(796, 224, 'menu_fire', 0);
+        const brazier = this.add.sprite(796, 228, 'menu_fire', 0);
         brazier.setOrigin(0.5, 1);
         brazier.setDepth(2.8);
         brazier.play('menu-fire-loop');
 
-        const brazierGlow = this.add.circle(796, 184, 52, 0xff7722, 0.22);
+        const brazierGlow = this.add.circle(796, 188, 52, 0xff7722, 0.22);
         brazierGlow.setBlendMode(Phaser.BlendModes.ADD);
         brazierGlow.setDepth(2.7);
         this.tweens.add({
@@ -225,6 +235,9 @@ export default class StartScene extends Phaser.Scene {
             blendMode: 'ADD'
         });
         windMotes.setDepth(5);
+
+        // 8. Extend nocturnal ruin environment to the right (x=960..1920) for camera pan
+        this.levelsBackdrop = new LevelsBackdrop(this, { offsetX: 960, createClouds: false });
     }
 
     startUI() {
@@ -238,10 +251,37 @@ export default class StartScene extends Phaser.Scene {
         start.setDisplaySize(192, 80);
         start.setDepth(10);
         start.setInteractive({ useHandCursor: true });
+
+        const char = this.add.image(390, 358, 'char');
+        const re = this.add.image(450, 358, 'resume');
+        const set = this.add.image(510, 358, 'settings');
+        const tr = this.add.image(570, 358, 'trophy');
+
+        this.startButtons = [start, char, re, set, tr];
+        this.startUiElements = [shade, start, char, re, set, tr];
+
         start.on('pointerdown', () => {
-            this.scene.start('LevelsScene');
+            if (this.isTransitioning) return;
+            this.isTransitioning = true;
+            this.menu?.setVisible(false);
+            this.startButtons.forEach(b => b.disableInteractive());
+            this.tweens.add({
+                targets: this.startUiElements,
+                alpha: 0,
+                duration: 240,
+                ease: 'Sine.easeOut'
+            });
+            this.cameras.main.once('camerapancomplete', () => {
+                this.scene.start('LevelsScene', {
+                    fromPan: true,
+                    cloudsFarX: this.cloudsFar?.tilePositionX ?? 0,
+                    cloudsNearX: this.cloudsNear?.tilePositionX ?? 0
+                });
+            });
+            this.cameras.main.pan(1440, 270, 850, 'Cubic.easeInOut');
         });
         start.on('pointerover', () => {
+            if (this.isTransitioning) return;
             start.setScale(1.05);
             start.setTint(0xe8f6ff);
         });
@@ -249,11 +289,6 @@ export default class StartScene extends Phaser.Scene {
             start.setScale(1);
             start.clearTint();
         });
-
-        const char = this.add.image(390, 358, 'char');
-        const re = this.add.image(450, 358, 'resume');
-        const set = this.add.image(510, 358, 'settings');
-        const tr = this.add.image(570, 358, 'trophy');
 
         [
             [char, 'char'],
@@ -265,6 +300,7 @@ export default class StartScene extends Phaser.Scene {
             btn.setDisplaySize(48, 54);
             btn.setDepth(10);
             btn.on('pointerover', () => {
+                if (this.isTransitioning) return;
                 btn.setScale(1.08);
                 btn.setTint(0xe8f6ff);
             });
@@ -292,6 +328,7 @@ export default class StartScene extends Phaser.Scene {
     }
 
     create() {
+        this.cameras.main.setBounds(0, 0, 1920, 540);
         if (this.isPortrait()) {
             this.rotateMsg();
         } else {
@@ -315,6 +352,25 @@ export default class StartScene extends Phaser.Scene {
         this.menuList = { tr: leaderBoardMenu, set: settingsMenu, re: resumeMenu, char: charactersMenu };
         this.mAr = [leaderBoardMenu, settingsMenu, resumeMenu, charactersMenu];
         this.menu.add([...this.mAr, closeBtn]);
+
+        if (this.startAtLevels && !this.isPortrait()) {
+            this.isTransitioning = true;
+            this.cameras.main.scrollX = 960;
+            this.startUiElements?.forEach(el => el.setAlpha(0));
+            this.startButtons?.forEach(b => b.disableInteractive());
+            this.tweens.add({
+                targets: this.startUiElements,
+                alpha: 1,
+                delay: 320,
+                duration: 320,
+                ease: 'Sine.easeIn'
+            });
+            this.cameras.main.once('camerapancomplete', () => {
+                this.isTransitioning = false;
+                this.startButtons?.forEach(b => b.setInteractive({ useHandCursor: true }));
+            });
+            this.cameras.main.pan(480, 270, 800, 'Cubic.easeInOut');
+        }
     }
 
     update(time, delta) {
@@ -328,5 +384,6 @@ export default class StartScene extends Phaser.Scene {
         if (this.groundMist) {
             this.groundMist.setUniform('scrollOffset.value', time * 0.015);
         }
+        this.levelsBackdrop?.update(time, delta);
     }
 }

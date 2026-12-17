@@ -40,6 +40,8 @@ export default class BootScene extends Phaser.Scene {
         this.load.image("trophy", '/src/assets/UI/tr.png');
         this.load.image("resume", '/src/assets/UI/pl.png');
         this.load.image("back", '/src/assets/UI/Back.png');
+        this.load.image("levelStone", '/src/assets/UI/level_stone.png');
+        this.load.image("levelLockStone", '/src/assets/UI/level_lock_stone.png');
         this.load.image('bg', '/src/assets/UI/bg.png');
         this.load.image('menuBg', '/src/assets/UI/menu_bg.png');
         this.load.spritesheet('hero_menu_idle', '/src/assets/sprites/hero_menu_idle.png', { frameWidth: 224, frameHeight: 224 });

@@ -1,41 +1,82 @@
 import Phaser from "phaser";
 import { getLevel } from "../data/levelLoader.js";
+import LevelsBackdrop from "../systems/LevelsBackdrop.js";
 
 export default class LevelsScene extends Phaser.Scene {
     constructor() {
         super('LevelsScene');
     }
 
+    init(data) {
+        this.fromPan = Boolean(data?.fromPan);
+        this.initCloudsFarX = data?.cloudsFarX ?? 0;
+        this.initCloudsNearX = data?.cloudsNearX ?? 0;
+    }
+
     create() {
-        // Background image (loaded in StartScene)
-        const bg = this.add.image(480, 270, 'bg');
-        bg.setOrigin(0.5);
-        bg.setDisplaySize(960, 540);
+        // Dynamic nocturnal ruins environment matching StartScene
+        this.backdrop = new LevelsBackdrop(this, { offsetX: 0, createClouds: true });
+        if (this.backdrop.cloudsFar) {
+            this.backdrop.cloudsFar.tilePositionX = this.initCloudsFarX;
+        }
+        if (this.backdrop.cloudsNear) {
+            this.backdrop.cloudsNear.tilePositionX = this.initCloudsNearX;
+        }
 
-        // Dark overlay for readability
-        const shade = this.add.rectangle(480, 270, 960, 540, 0x000000, 0.6);
+        // Subtle atmospheric shade for stone tablet legibility
+        const shade = this.add.rectangle(480, 270, 960, 540, 0x050914, 0.34);
+        shade.setDepth(5);
 
-        // Title
+        const uiLayer = this.add.container(0, 0);
+        uiLayer.setDepth(10);
+
+        // Stone-carved header
         const title = this.add.text(480, 81, 'SELECT LEVEL', {
             fontFamily: 'Arial',
-            fontSize: '42px',
+            fontSize: '38px',
             fontWeight: 'bold',
-            color: '#ffd700',
+            color: '#e8f6ff',
+            stroke: '#0b1020',
+            strokeThickness: 6,
+            shadow: { offsetX: 0, offsetY: 4, color: '#050914', blur: 4, fill: true },
             align: 'center'
         }).setOrigin(0.5);
+        uiLayer.add(title);
 
-        // Back Button
+        // Stone Back Button (smoothly pans back left to StartScene)
         const backBtn = this.add.image(60, 60, 'back');
         backBtn.setDisplaySize(48, 54);
         backBtn.setOrigin(0.5);
         backBtn.setInteractive({ useHandCursor: true });
-        backBtn.on('pointerdown', () => {
-            this.scene.start('StartScene');
+        backBtn.on('pointerover', () => {
+            backBtn.setScale(1.08);
+            backBtn.setTint(0xe8f6ff);
         });
+        backBtn.on('pointerout', () => {
+            backBtn.setScale(1);
+            backBtn.clearTint();
+        });
+        backBtn.on('pointerdown', () => {
+            backBtn.disableInteractive();
+            this.tweens.add({
+                targets: [uiLayer, shade],
+                alpha: 0,
+                duration: 200,
+                ease: 'Sine.easeOut',
+                onComplete: () => {
+                    this.scene.start('StartScene', {
+                        startAtLevels: true,
+                        cloudsFarX: this.backdrop?.cloudsFar?.tilePositionX ?? 0,
+                        cloudsNearX: this.backdrop?.cloudsNear?.tilePositionX ?? 0
+                    });
+                }
+            });
+        });
+        uiLayer.add(backBtn);
 
-        // 2x5 Grid for Levels 1 to 10
+        // 2x5 Grid for Levels 1 to 10 using stone tablets & lock stones
         const cols = 5;
-        const startX = 200; // Centering the 5 columns (step = 140, 480 - 2 * 140)
+        const startX = 200;
         const startY = 243;
         const stepX = 140;
         const stepY = 140;
@@ -51,28 +92,53 @@ export default class LevelsScene extends Phaser.Scene {
 
             const isUnlocked = i <= (Number(currentLevel) + 1);
 
-            // Level Button Container
-            const btnBg = this.add.rectangle(x, y, 100, 100, isUnlocked ? 0x1a2b5c : 0x202020, 0.9);
+            const tile = this.add.container(x, y);
+            const stoneKey = isUnlocked ? 'levelStone' : 'levelLockStone';
+            const stoneSprite = this.add.image(0, 0, stoneKey);
+            stoneSprite.setDisplaySize(88, 99);
+            stoneSprite.setOrigin(0.5);
+            if (!isUnlocked) {
+                stoneSprite.setTint(0xc6d0e0);
+            }
+            tile.add(stoneSprite);
 
             if (isUnlocked) {
-                btnBg.setStrokeStyle(3, 0xffd700);
+                const btnText = this.add.text(0, -1, i.toString(), {
+                    fontFamily: 'Arial',
+                    fontSize: '28px',
+                    fontWeight: 'bold',
+                    color: '#e8f6ff',
+                    stroke: '#0b1020',
+                    strokeThickness: 5,
+                    shadow: { offsetX: 0, offsetY: 2, color: '#0b1020', blur: 0, fill: true }
+                }).setOrigin(0.5);
+                tile.add(btnText);
             } else {
-                btnBg.setStrokeStyle(3, 0x202020);
+                const lockLabel = this.add.text(0, 32, i.toString(), {
+                    fontFamily: 'Arial',
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                    color: '#9aa8bc',
+                    stroke: '#0b1020',
+                    strokeThickness: 3
+                }).setOrigin(0.5);
+                tile.add(lockLabel);
             }
 
-            const btnText = this.add.text(x, y, i.toString(), {
-                fontFamily: 'Arial',
-                fontSize: '32px',
-                fontWeight: 'bold',
-                color: '#ffffff'
-            }).setOrigin(0.5);
+            stoneSprite.setInteractive({ useHandCursor: isUnlocked });
 
-            // Interactivity for levels
-            btnBg.setInteractive({ useHandCursor: true });
-
-
-            btnBg.on('pointerdown', (pointer) => {
+            stoneSprite.on('pointerdown', (pointer) => {
                 if (!isUnlocked) {
+                    this.tweens.add({
+                        targets: tile,
+                        x: { from: x - 4, to: x + 4 },
+                        duration: 45,
+                        yoyo: true,
+                        repeat: 3,
+                        onComplete: () => {
+                            tile.x = x;
+                        }
+                    });
                     this.showLockedFeedback(pointer.x, pointer.y);
                     return;
                 }
@@ -80,31 +146,55 @@ export default class LevelsScene extends Phaser.Scene {
                 this.scene.start('GameScene', { level: i, levelData });
             });
 
-            btnBg.on('pointerover', () => {
+            stoneSprite.on('pointerover', () => {
                 if (isUnlocked) {
-                    btnBg.setFillStyle(0x2a3d7c);
-                    btnBg.setScale(1.05);
-                    btnText.setScale(1.05);
+                    tile.setScale(1.07);
+                    stoneSprite.setTint(0xe8f6ff);
                 }
             });
 
-            btnBg.on('pointerout', () => {
+            stoneSprite.on('pointerout', () => {
                 if (isUnlocked) {
-                    btnBg.setFillStyle(0x1a2b5c);
-                    btnBg.setScale(1);
-                    btnText.setScale(1);
+                    tile.setScale(1);
+                    stoneSprite.clearTint();
                 }
             });
+
+            uiLayer.add(tile);
         }
+
+        if (this.fromPan) {
+            uiLayer.setAlpha(0);
+            shade.setAlpha(0);
+            this.tweens.add({
+                targets: uiLayer,
+                alpha: 1,
+                duration: 240,
+                ease: 'Sine.easeOut'
+            });
+            this.tweens.add({
+                targets: shade,
+                alpha: 0.34,
+                duration: 240,
+                ease: 'Sine.easeOut'
+            });
+        }
+    }
+
+    update(time, delta) {
+        this.backdrop?.update(time, delta);
     }
 
     showLockedFeedback(x, y) {
         const feedback = this.add.text(x, y - 65, 'Locked!', {
             fontFamily: 'Arial',
             fontSize: '16px',
-            color: '#ff4444',
+            color: '#ff6666',
+            stroke: '#0b1020',
+            strokeThickness: 4,
             fontWeight: 'bold'
         }).setOrigin(0.5);
+        feedback.setDepth(20);
 
         this.tweens.add({
             targets: feedback,

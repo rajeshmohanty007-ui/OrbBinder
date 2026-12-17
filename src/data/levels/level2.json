@@ -1,19 +1,21 @@
 [
     {
         "name": "Mud Creeper",
-        "health": 305,
-        "shield": 200,
+        "variant": "grunt",
+        "health": 280,
+        "shield": 185,
         "element": "earth",
-        "attack": 14,
+        "attack": 15,
         "absorption": 0.52,
         "reward": 14
     },
     {
         "name": "River Stalker",
-        "health": 300,
-        "shield": 200,
+        "variant": "tank",
+        "health": 275,
+        "shield": 185,
         "element": "water",
-        "attack": 16,
+        "attack": 17,
         "absorption": 0.52,
         "reward": 14
     }

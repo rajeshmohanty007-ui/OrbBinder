@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { calculateBeamDamage } from "../data/logics/damageCalculator";
-import { updateStatus, applyStatus } from "../data/logics/status";
+import { updateStatus, applyImmediateEffects, tickDotEffects } from "../data/logics/status";
 import { coinMapping } from "../data/coinMapping";
 import { delay } from "../utils/delay";
 import { gameState } from "../data/gameState";
@@ -84,24 +84,8 @@ export default class BeamUI {
         this.refreshParticleBtn = this.scene.add.image(0, 48, 'refreshBtn');
         this.refreshParticleBtn.setOrigin(0, 0);
         this.refreshParticleBtn.setDisplaySize(48, 48);
-        this.refreshCoreBtn.on('pointerdown', () => {
-            if (this.beamAnimationRunning || this.coinCount < balance.rerollCost) return;
-            this.coinCount -= balance.rerollCost;
-            this.scene.coinText.setText(this.coinCount);
-            this.partRender.refreshCore(this.cores);
-            this.selectionSystem.clearSelection();
-            this.shop.hideShop();
-            this.updateRefreshButtons();
-        });
-        this.refreshParticleBtn.on('pointerdown', () => {
-            if (this.beamAnimationRunning || this.coinCount < balance.rerollCost) return;
-            this.coinCount -= balance.rerollCost;
-            this.scene.coinText.setText(this.coinCount);
-            this.partRender.refreshParticle(this.particles);
-            this.selectionSystem.clearSelection();
-            this.shop.hideShop();
-            this.updateRefreshButtons();
-        });
+        this.refreshCoreBtn.on('pointerdown', () => this.rerollShop());
+        this.refreshParticleBtn.on('pointerdown', () => this.rerollShop());
         this.refreshBtn.add([this.refreshCoreBtn, this.refreshParticleBtn]);
         this.updateRefreshButtons();
 
@@ -110,11 +94,11 @@ export default class BeamUI {
         this.particleContainer = this.scene.add.container(384, 399);
         this.ringContainer = this.scene.add.container(384, 447);
         this.parts = [this.coreContainer, this.particleContainer, this.ringContainer];
-        this.partRender.refreshCore(this.cores);
+        this.partRender.refreshCore(this.cores, true);
         this.partRender.refreshParticle(this.particles);
         this.partRender.refreshRing();
 
-        this.fireBeamBtn = this.scene.add.text(120, 500, "Fire Beam", { fontSize: 20, color: '#ffffff', fontFamily: 'ariel', backgroundColor: '#ef6363ff', padding: { x: 10, y: 5 } });
+        this.fireBeamBtn = this.scene.add.text(96, 496, "Fire Beam", { fontSize: 18, color: '#ffffff', fontFamily: 'ariel', backgroundColor: '#ef6363ff', padding: { x: 10, y: 5 } });
         this.fireBeamBtn.setInteractive({ useHandCursor: true });
         this.fireBeamBtn.on('pointerdown', () => {
             if (!this.beam.core) {
@@ -125,13 +109,60 @@ export default class BeamUI {
             this.beamAnimation();
         });
 
+        this.chargeBtn = this.scene.add.text(220, 496, "CHARGE", { fontSize: 18, color: '#ffffff', fontFamily: 'ariel', backgroundColor: '#2d7ff9ff', padding: { x: 10, y: 5 } });
+        this.chargeBtn.setInteractive({ useHandCursor: true });
+        this.chargeBtn.on('pointerdown', () => this.triggerCharge());
+
         // Add all sub-elements to master container for clean show/hide
-        this.container.add([this.beamMakerContainer, this.refreshBtn, this.coreContainer, this.particleContainer, this.ringContainer, this.fireBeamBtn]);
+        this.container.add([this.beamMakerContainer, this.refreshBtn, this.coreContainer, this.particleContainer, this.ringContainer, this.fireBeamBtn, this.chargeBtn]);
+    }
+
+    getEffectiveRerollCost() {
+        return (gameState.player.stanceCounter > 0 && balance.lastStance.freeRerolls)
+            ? 0
+            : balance.rerollCost;
+    }
+
+    rerollShop() {
+        if (this.beamAnimationRunning || this.menuEnabled === false) return;
+        if (gameState.rerollsUsed >= balance.maxRerollsPerTurn) {
+            this.textBubbleVfx.showText('Max re-rolls reached', 360, 335, 1000, 'Arial', '16px', '#000', '#ff4444');
+            return;
+        }
+        const cost = this.getEffectiveRerollCost();
+        if (this.coinCount < cost) return;
+
+        if (cost > 0) {
+            this.coinCount -= cost;
+            this.scene.coinText.setText(this.coinCount);
+        }
+        gameState.rerollsUsed += 1;
+
+        this.partRender.refreshCore(this.cores, false);
+        this.partRender.refreshParticle(this.particles);
+        this.selectionSystem.clearSelection();
+        this.shop.hideShop();
+        this.setMenuOptionsMuted(false);
+    }
+
+    triggerCharge() {
+        if (this.beamAnimationRunning || this.menuEnabled === false) return;
+        if (gameState.player.charged || (gameState.player.stanceCounter ?? 0) > 0) return;
+
+        this.timer.hide();
+        this.disable();
+        this.clearBeam();
+
+        gameState.player.charged = true;
+        gameState.player.chargeTurn = true;
+        this.scene.heroFeed?.AddHealing("CHARGED!");
+        this.scene.refreshCombatHUD?.();
+        this.scene.events.emit('Enemy-turn');
     }
 
     open() {
         this.setVisible(true);
-        this.enable();
+        this.enable(true);
         this.timer.restart();
     }
 
@@ -144,7 +175,11 @@ export default class BeamUI {
     }
 
     updateRefreshButtons() {
-        const canReroll = !this.beamAnimationRunning && this.menuEnabled !== false && this.coinCount >= balance.rerollCost;
+        const cost = this.getEffectiveRerollCost();
+        const canReroll = !this.beamAnimationRunning
+            && this.menuEnabled !== false
+            && gameState.rerollsUsed < balance.maxRerollsPerTurn
+            && this.coinCount >= cost;
         [this.refreshCoreBtn, this.refreshParticleBtn].forEach(btn => {
             if (!btn) return;
             if (canReroll) {
@@ -157,6 +192,21 @@ export default class BeamUI {
                 btn.setTint(0x777777);
             }
         });
+    }
+
+    updateChargeButton() {
+        if (!this.chargeBtn) return;
+        const canCharge = !this.beamAnimationRunning
+            && this.menuEnabled !== false
+            && !gameState.player.charged
+            && (gameState.player.stanceCounter ?? 0) <= 0;
+        if (canCharge) {
+            this.chargeBtn.setInteractive({ useHandCursor: true });
+            this.chargeBtn.setAlpha(1);
+        } else {
+            this.chargeBtn.disableInteractive();
+            this.chargeBtn.setAlpha(0.4);
+        }
     }
 
     setMenuOptionsMuted(muted) {
@@ -173,6 +223,7 @@ export default class BeamUI {
         this.parts?.forEach(container => {
             container?.list?.forEach(child => {
                 if (child === this.selectionSystem?.highLighter) return;
+                if (child.getData?.('isOverlayBadge')) return;
                 if (muted) {
                     child.disableInteractive();
                     child.setAlpha(0.4);
@@ -180,17 +231,23 @@ export default class BeamUI {
                 } else {
                     child.setInteractive({ useHandCursor: true });
                     child.setAlpha(1);
-                    child.clearTint?.();
+                    const baseTint = child.getData?.('baseTint');
+                    if (baseTint !== null && baseTint !== undefined) {
+                        child.setTint?.(baseTint);
+                    } else {
+                        child.clearTint?.();
+                    }
                 }
             });
         });
 
         this.updateRefreshButtons();
+        this.updateChargeButton();
     }
 
-    enable() {
+    enable(isFirstDraw = true) {
         this.menuEnabled = true;
-        this.partRender.refresh();
+        this.partRender.refresh(isFirstDraw);
         this.setMenuOptionsMuted(false);
     }
 
@@ -223,12 +280,16 @@ export default class BeamUI {
     }
 
     async damageHandler() {
+        const shieldBefore = gameState.enemy.shield;
         const result = calculateBeamDamage({
             core: this.beam.core,
             particle: this.beam.particle,
             ring: this.beam.ring,
             playerStatus: gameState.player.status,
-            enemy: gameState.enemy
+            enemy: gameState.enemy,
+            charged: gameState.player.charged,
+            stanceCounter: gameState.player.stanceCounter,
+            specialTurn: gameState.specialTurn
         });
 
         if (balance.DEBUG_BALANCE) {
@@ -241,6 +302,11 @@ export default class BeamUI {
                 ringDmg: result.ringDmg,
                 resonance: result.resonance,
                 attackUp: result.attackUp,
+                charged: result.charged,
+                stance: result.stance,
+                special: result.special,
+                adaptationMult: result.adaptationMult,
+                resistMult: result.resistMult,
                 elementMult: result.elementMult,
                 final: result.final,
                 shieldDmg: result.shieldDmg,
@@ -251,10 +317,25 @@ export default class BeamUI {
         gameState.enemy.shield = Math.max(0, gameState.enemy.shield - result.shieldDmg);
         gameState.enemy.health = Math.max(0, gameState.enemy.health - result.hpDmg);
 
-        await updateStatus(gameState.player, gameState.enemy, this.beam);
-        await applyStatus(gameState.player, gameState.enemy, this.scene.heroFeed, this.scene.enemyFeed);
+        await updateStatus(gameState.player, gameState.enemy, this.beam, {
+            charged: gameState.player.charged
+        });
+        await applyImmediateEffects(gameState.player, gameState.enemy, this.scene.heroFeed, this.scene.enemyFeed);
+
+        if (gameState.enemy.charging && shieldBefore > 0 && gameState.enemy.shield <= 0) {
+            gameState.enemy.charging = false;
+            gameState.enemy.weakNext = true;
+            this.textBubbleVfx.showText("STAGGERED!", 750, 220, 1500, "Arial", "24px", "#000000", "#ffd700");
+        }
+
+        await tickDotEffects(gameState.player, gameState.enemy, this.scene.heroFeed, this.scene.enemyFeed);
+
+        const coreElement = this.beam.core ? this.data.core[this.beam.core]?.element : null;
+        gameState.pushEnemyHistory(coreElement);
+        gameState.player.charged = false;
 
         gameState.notifyAll();
+        this.scene.refreshCombatHUD?.();
 
         if (result.hpDmg > 0) this.scene.enemyFeed.AddDamage("HP -" + result.hpDmg);
         if (result.shieldDmg > 0) this.scene.enemyFeed.AddDamage("SP -" + result.shieldDmg);
@@ -298,7 +379,10 @@ export default class BeamUI {
                 GameScene.enemySprite.destroy();
             }
             const reward = gameState.enemy?.reward ?? 0;
-            this.scene.coinCount = Math.min(balance.coinCap, this.scene.coinCount + reward);
+            this.scene.coinCount = Math.max(
+                this.scene.coinCount,
+                Math.min(balance.coinCap, this.scene.coinCount + reward)
+            );
             this.scene.coinText.setText(this.scene.coinCount);
             this.scene.events.emit('scene-over', this.scene.coinCount);
             this.close();

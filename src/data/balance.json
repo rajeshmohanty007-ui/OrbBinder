@@ -3,7 +3,8 @@
   "coinsPerTurn": 12,
   "coinCap": 40,
   "rerollCost": 1,
-  "turnTimerSeconds": 12,
+  "maxRerollsPerTurn": 3,
+  "turnTimerSeconds": 15,
   "playerMaxHealth": 100,
   "playerMaxShield": 100,
   "playerAbsorption": 0.5,
@@ -13,6 +14,18 @@
   "statusDefaultDuration": 3,
   "minDistinctCoreElementsInShop": 3,
   "DEBUG_BALANCE": true,
+  "charge": { "damageMult": 2.1, "effectMult": 1.5, "durationBonus": 1, "damageTakenMult": 0.6, "coinCapWhileCharged": 50 },
+  "lastStance": { "hpThresholdPct": 0.25, "durationPlayerTurns": 2, "damageMult": 1.5, "damageTakenMult": 0.5, "freeRerolls": true },
+  "adaptation": { "window": 3, "ratePerRepeat": 0.12 },
+  "special": { "startTurn": 2, "surgeChance": 0.22, "wardChance": 0.12, "surgeMult": 2.0, "wardMult": 0.5 },
+  "enemy": { "heavyMult": 2.0, "staggerWeakMult": 0.75, "resistMult": 0.6, "maxAbsorption": 0.85 },
+  "variants": {
+    "grunt":     {},
+    "tank":      { "hp": 1.2, "shield": 1.25, "attack": 0.75, "absorptionBonus": 0.06, "shieldRegenPct": 0.05 },
+    "striker":   { "hp": 1.0, "shield": 0.7,  "attack": 1.4,  "cycle": true },
+    "resistant": { "resist": true, "adaptRate": 0.18 },
+    "leech":     { "hp": 0.95, "leechPct": 0.25 }
+  },
   "elementMatrix": {
     "fire":  {"fire":1,    "wind":1.5, "earth":1,   "water":0.75},
     "wind":  {"fire":0.75, "wind":1,   "earth":1.5, "water":1},

@@ -108,6 +108,8 @@ export default class Shop {
             this.scene.coinCount -= cost;
             this.scene.textBubbleVfx.showText(`-${cost}`, 658 + 132, 358 + 96, 1000, "Fantasy", "32px", null, "#ef2828ff");
             this.scene.textBubbleVfx.BreatheStop(el);
+            el.getData?.('penaltyBadge')?.destroy();
+            el.clearTint?.();
             containerHelper[type].remove(el);
             el.setPosition(posHelper[type][0], posHelper[type][1]);
             el.setScale(0.9);

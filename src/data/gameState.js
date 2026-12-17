@@ -1,6 +1,59 @@
 import Phaser from "phaser";
 import balance from "./balance.json";
 
+export function buildResistSet(element, isResistant) {
+    if (!isResistant || !element) return new Set();
+    const set = new Set([element]);
+    const row = balance.elementMatrix?.[element];
+    if (row) {
+        Object.entries(row).forEach(([el, mult]) => {
+            if (mult === 1.5) {
+                set.add(el);
+            }
+        });
+    }
+    return set;
+}
+
+export function buildEnemyState(enemyData = {}) {
+    const variant = enemyData.variant || "grunt";
+    const variantConfig = balance.variants?.[variant] ?? balance.variants?.grunt ?? {};
+    const element = enemyData.element || "earth";
+
+    const baseHP = enemyData.maxHP ?? enemyData.health ?? 330;
+    const baseShield = enemyData.shield ?? 215;
+    const baseAttack = enemyData.attack ?? 9;
+    const baseAbsorption = enemyData.absorption ?? 0.5;
+
+    const maxHP = Math.round(baseHP * (variantConfig.hp ?? 1));
+    const maxShield = Math.round(baseShield * (variantConfig.shield ?? 1));
+    const attack = Math.max(1, Math.round(baseAttack * (variantConfig.attack ?? 1)));
+    const absorption = Math.min(
+        balance.enemy.maxAbsorption,
+        Number((baseAbsorption + (variantConfig.absorptionBonus ?? 0)).toFixed(4))
+    );
+
+    return {
+        name: enemyData.name ?? "Creeper",
+        variant,
+        variantConfig,
+        maxHP,
+        health: maxHP,
+        shield: maxShield,
+        maxShield,
+        status: enemyData.status ? [...enemyData.status] : [],
+        element,
+        resistSet: buildResistSet(element, Boolean(variantConfig.resist)),
+        attack,
+        absorption,
+        reward: enemyData.reward ?? 12,
+        history: [],
+        charging: false,
+        weakNext: false,
+        turnK: 0
+    };
+}
+
 class GameStateManager extends Phaser.Events.EventEmitter {
     constructor() {
         super();
@@ -10,50 +63,67 @@ class GameStateManager extends Phaser.Events.EventEmitter {
     reset() {
         this.turnInFight = 0;
         this.turnInLevel = 0;
+        this.specialTurn = null;
+        this.rerollsUsed = 0;
         this.player = {
             maxHP: balance.playerMaxHealth,
             health: balance.playerMaxHealth,
             shield: balance.playerMaxShield,
             maxShield: balance.playerMaxShield,
             status: [],
-            element: null
+            element: null,
+            charged: false,
+            chargeTurn: false,
+            stanceUsed: false,
+            stanceCounter: 0
         };
-        this.enemy = {
-            name: "Creeper",
-            maxHP: 305,
-            health: 305,
-            shield: 200,
-            maxShield: 200,
-            status: [],
-            element: "earth",
-            attack: 11,
-            absorption: 0.5,
-            reward: 12
-        };
+        this.enemy = buildEnemyState();
     }
 
     setEnemy(enemyData) {
         this.turnInFight = 0;
+        this.specialTurn = null;
+        this.rerollsUsed = 0;
         this.player.status = [];
-        this.enemy = {
-            name: enemyData.name ?? "Creeper",
-            maxHP: enemyData.maxHP ?? enemyData.health ?? 305,
-            health: enemyData.health ?? 305,
-            shield: enemyData.shield ?? 200,
-            maxShield: enemyData.maxShield ?? enemyData.shield ?? 200,
-            status: enemyData.status ? [...enemyData.status] : [],
-            element: enemyData.element || "earth",
-            attack: enemyData.attack ?? 11,
-            absorption: enemyData.absorption ?? 0.5,
-            reward: enemyData.reward ?? 12
-        };
+        this.player.charged = false;
+        this.player.chargeTurn = false;
+        this.enemy = buildEnemyState(enemyData);
         this.emit('enemy-updated', this.enemy);
+    }
+
+    pushEnemyHistory(coreElement) {
+        if (!coreElement || !this.enemy) return;
+        const windowSize = balance.adaptation.window;
+        if (!Array.isArray(this.enemy.history)) {
+            this.enemy.history = [];
+        }
+        this.enemy.history.push(coreElement);
+        if (this.enemy.history.length > windowSize) {
+            this.enemy.history = this.enemy.history.slice(-windowSize);
+        }
     }
 
     damagePlayer(healthDamage = 0, shieldDamage = 0) {
         this.player.shield = Math.max(0, this.player.shield - shieldDamage);
-        this.player.health = Math.max(0, this.player.health - healthDamage);
+        const rawHP = this.player.health - healthDamage;
+        this.player.health = Math.max(0, rawHP);
+
+        let triggeredLastStance = false;
+        const threshold = this.player.maxHP * balance.lastStance.hpThresholdPct;
+        if (this.player.health <= threshold && !this.player.stanceUsed) {
+            this.player.stanceUsed = true;
+            if (this.player.health <= 0) {
+                this.player.health = 1;
+            }
+            this.player.stanceCounter = balance.lastStance.durationPlayerTurns + 1;
+            triggeredLastStance = true;
+        }
+
         this.notifyPlayerUpdated();
+        if (triggeredLastStance) {
+            this.emit('last-stance-triggered', this.player);
+        }
+        return triggeredLastStance;
     }
 
     damageEnemy(healthDamage = 0, shieldDamage = 0) {

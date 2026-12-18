@@ -1,5 +1,6 @@
 import { colors, textStyles, hexToInt } from "../ui/theme.js";
 import { makeButton } from "../ui/uiKit.js";
+import { getSetting } from "../ui/settings.js";
 
 const ELEMENT_ICON_KEYS = {
     fire: "icon_fire",
@@ -196,12 +197,22 @@ export default class Shop {
 
             containerHelper[type].remove(el);
             el.setPosition(posHelper[type][0], posHelper[type][1]);
-            el.setScale(0.9);
             el.setInteractive({ useHandCursor: true });
             el.removeAllListeners('pointerdown');
             el.on('pointerdown', () => this.refundItem(el));
 
             this.scene.midContainer.add(el);
+            if (getSetting("reduceFlashing")) {
+                el.setScale(0.9);
+            } else {
+                el.setScale(1.18);
+                this.scene.scene.tweens.add({
+                    targets: el,
+                    scale: 0.9,
+                    duration: 150,
+                    ease: "Back.easeOut"
+                });
+            }
             this.scene.beam[type] = name;
             this.scene.updateBeamPreview?.();
             this.scene.events.emit(`${type}_selected`, this.scene.coinCount);
@@ -258,6 +269,7 @@ export default class Shop {
         this.scene.updateBeamPreview?.();
         this.scene.updateRefreshButtons?.();
         this.scene.updateChargeButton?.();
+        this.refreshAffordability();
     }
     formatEffects(effects) {
         if (!Array.isArray(effects) || effects.length === 0) return '';

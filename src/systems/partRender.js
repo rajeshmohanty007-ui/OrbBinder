@@ -1,5 +1,6 @@
 import balance from "../data/balance.json";
 import { gameState } from "../data/gameState";
+import { getSetting } from "../ui/settings.js";
 
 function shuffleArray(arr) {
     const copy = [...arr];
@@ -134,7 +135,7 @@ export default class PartRender {
                 el.setTint(baseTint);
             }
 
-            if (elData.cost >= 10) {
+            if (elData.cost >= 10 && !getSetting("reduceFlashing")) {
                 this.scene.textBubbleVfx.Breathe(el);
             }
             this.bindPartSelectHandler('core', name, el);

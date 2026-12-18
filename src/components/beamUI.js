@@ -112,12 +112,18 @@ export default class BeamUI {
         this.refreshCoreBtn = this.scene.add.image(0, 0, 'refreshBtn');
         this.refreshCoreBtn.setOrigin(0, 0);
         this.refreshCoreBtn.setDisplaySize(48, 48);
-        this.refreshCoreBtn.on('pointerdown', () => this.rerollShop('core'));
+        this.refreshCoreBtn.on('pointerdown', () => {
+            this.pulseIconClick(this.refreshCoreBtn);
+            this.rerollShop('core');
+        });
 
         this.refreshParticleBtn = this.scene.add.image(0, 48, 'refreshBtn');
         this.refreshParticleBtn.setOrigin(0, 0);
         this.refreshParticleBtn.setDisplaySize(48, 48);
-        this.refreshParticleBtn.on('pointerdown', () => this.rerollShop('particle'));
+        this.refreshParticleBtn.on('pointerdown', () => {
+            this.pulseIconClick(this.refreshParticleBtn);
+            this.rerollShop('particle');
+        });
 
         // Step 6: Clear cost chip near reroll buttons
         this.rerollChipBg = this.scene.add.graphics();
@@ -235,6 +241,18 @@ export default class BeamUI {
 
         // Add all sub-elements to master container for clean show/hide
         this.container.add([this.consolePanel, this.beamMakerContainer, this.damageReadout, this.refreshBtn, this.coreContainer, this.particleContainer, this.ringContainer, this.rowLabels, this.fireBeamBtn, this.chargeBtn]);
+    }
+
+    pulseIconClick(target) {
+        if (!target || getSetting("reduceFlashing")) return;
+        this.scene.tweens.add({
+            targets: target,
+            scaleX: target.scaleX * 0.9,
+            scaleY: target.scaleY * 0.9,
+            duration: 70,
+            yoyo: true,
+            ease: "Sine.easeOut"
+        });
     }
 
     getRowGen(type) {
@@ -360,6 +378,7 @@ export default class BeamUI {
         if (cost > 0) {
             this.coinCount -= cost;
             this.scene.coinText.setText(this.coinCount);
+            this.textBubbleVfx.showText(`-${cost}`, 360, 456, 800, textStyles.LABEL.fontFamily, "18px", colors.panelFill, colors.danger);
         }
         gameState.rerollsUsed += 1;
 

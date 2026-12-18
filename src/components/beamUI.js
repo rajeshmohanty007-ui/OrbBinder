@@ -12,7 +12,7 @@ import MessageSystem from "../utils/MessegeSystem";
 import TextBubbleVfx from "../vfx/TextBubbleVfx";
 import Timer from "./timer";
 import { makePanel } from "../ui/uiKit.js";
-import { colors, hexToInt } from "../ui/theme.js";
+import { colors, hexToInt, textStyles } from "../ui/theme.js";
 
 export default class BeamUI {
     constructor(scene) {
@@ -137,6 +137,20 @@ export default class BeamUI {
         this.particleContainer = this.scene.add.container(384, 399);
         this.ringContainer = this.scene.add.container(384, 447);
         this.parts = [this.coreContainer, this.particleContainer, this.ringContainer];
+
+        // Step 2: Row headers (CORE / PARTICLE / RING)
+        this.rowLabels = this.scene.add.container(580, 0);
+        [
+            { text: "CORE", y: 375 },
+            { text: "PARTICLE", y: 423 },
+            { text: "RING", y: 471 }
+        ].forEach(({ text, y }) => {
+            const lbl = this.scene.add.text(0, y, text, {
+                ...textStyles.SMALL,
+                color: colors.muted
+            }).setOrigin(0, 0.5);
+            this.rowLabels.add(lbl);
+        });
         this.partRender.refreshCore(this.cores, true);
         this.partRender.refreshParticle(this.particles);
         this.partRender.refreshRing();
@@ -167,7 +181,7 @@ export default class BeamUI {
         this.chargeBtn.on('pointerdown', () => this.triggerCharge());
 
         // Add all sub-elements to master container for clean show/hide
-        this.container.add([this.consolePanel, this.beamMakerContainer, this.beamPreviewText, this.refreshBtn, this.coreContainer, this.particleContainer, this.ringContainer, this.fireBeamBtn, this.chargeBtn]);
+        this.container.add([this.consolePanel, this.beamMakerContainer, this.beamPreviewText, this.refreshBtn, this.coreContainer, this.particleContainer, this.ringContainer, this.rowLabels, this.fireBeamBtn, this.chargeBtn]);
     }
 
     getRowGen(type) {

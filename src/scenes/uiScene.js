@@ -11,6 +11,7 @@ import balance from "../data/balance.json";
 import visuals from "../data/visuals.json";
 import { rollSpecialTurn, getBeamLegacyMultiplier, getNextMove } from "../data/logics/damageCalculator";
 import { getSetting } from "../ui/settings.js";
+import { colors, textStyles, hexToInt } from "../ui/theme.js";
 
 const ELEMENT_COLORS = {
     fire: { hex: visuals.elementColors.fire, int: parseInt(visuals.elementColors.fire.slice(1), 16), short: "F" },
@@ -260,29 +261,26 @@ export default class uiScene extends Phaser.Scene {
     };
 
     buildLegacyMeter = () => {
-        this.legacyContainer = this.add.container(12, 351);
+        this.legacyContainer = this.add.container(8, 348);
         this.legacyContainer.setDepth(5);
-        const bg = this.add.rectangle(0, 0, 74, 144, 0x000000, 0.72).setOrigin(0, 0);
-        bg.setStrokeStyle(1, 0x556677, 0.9);
-        const header = this.add.text(37, 8, 'LEGACY', {
-            fontSize: '10px',
-            fontFamily: 'Arial',
+        const header = this.add.text(42, 12, 'LEGACY', {
+            ...textStyles.SMALL,
             fontStyle: 'bold',
-            color: '#dde6f0'
-        }).setOrigin(0.5, 0);
-        this.legacyContainer.add([bg, header]);
+            color: colors.highlight
+        }).setOrigin(0.5, 0.5);
+        this.legacyContainer.add(header);
 
         this.legacyBars = {};
         const elements = Object.keys(balance.elementMatrix);
-        const maxBarH = 78;
-        const barBottomY = 116;
+        const maxBarH = 100;
+        const barBottomY = 148;
+        const barW = 16;
 
-        this.legacyTooltip = this.add.text(12, 345, '', {
-            fontSize: '11px',
-            fontFamily: 'Arial',
-            color: '#ffffff',
-            backgroundColor: '#000000ee',
-            padding: { x: 6, y: 4 }
+        this.legacyTooltip = this.add.text(12, 340, '', {
+            ...textStyles.SMALL,
+            color: colors.text,
+            backgroundColor: '#141a2bf0',
+            padding: { x: 8, y: 6 }
         }).setOrigin(0, 1);
         this.legacyTooltip.setDepth(40);
         this.legacyTooltip.setVisible(false);
@@ -291,27 +289,33 @@ export default class uiScene extends Phaser.Scene {
 
         elements.forEach((el, idx) => {
             const elMeta = ELEMENT_COLORS[el] || { hex: "#ffffff", int: 0xffffff, short: el[0].toUpperCase() };
-            const cx = 13 + idx * 16;
+            const cx = 12 + idx * 20;
 
-            const track = this.add.rectangle(cx, barBottomY, 10, maxBarH, 0x1a202c, 1).setOrigin(0.5, 1);
-            track.setStrokeStyle(1, 0x3a4658, 0.8);
-            const fill = this.add.rectangle(cx, barBottomY, 10, 0, elMeta.int, 1).setOrigin(0.5, 1);
+            const track = this.add.rectangle(cx, barBottomY, barW, maxBarH, 0x0b101d, 1).setOrigin(0.5, 1);
+            track.setStrokeStyle(1, 0x2b3654, 0.9);
+            const fill = this.add.rectangle(cx, barBottomY, barW, 0, elMeta.int, 1).setOrigin(0.5, 1);
+            const glow = this.add.rectangle(cx, barBottomY, barW, 0, 0xfff3c4, 0).setOrigin(0.5, 1);
+            glow.setBlendMode(Phaser.BlendModes.ADD);
 
-            const countText = this.add.text(cx, barBottomY - maxBarH - 13, '0', {
-                fontSize: '10px',
-                fontFamily: 'Arial',
+            const countText = this.add.text(cx, barBottomY - maxBarH - 18, '0', {
+                ...textStyles.SMALL,
                 fontStyle: 'bold',
                 color: elMeta.hex
             }).setOrigin(0.5, 0);
 
-            const labelText = this.add.text(cx, barBottomY + 5, elMeta.short, {
-                fontSize: '10px',
-                fontFamily: 'Arial',
-                fontStyle: 'bold',
-                color: elMeta.hex
-            }).setOrigin(0.5, 0);
+            const iconKey = `icon_${el}`;
+            let iconNode;
+            if (this.textures.exists(iconKey)) {
+                iconNode = this.add.image(cx, barBottomY + 16, iconKey).setOrigin(0.5);
+                iconNode.setDisplaySize(18, 18);
+            } else {
+                iconNode = this.add.text(cx, barBottomY + 16, elMeta.short, {
+                    ...textStyles.SMALL,
+                    color: elMeta.hex
+                }).setOrigin(0.5);
+            }
 
-            const barZone = this.add.zone(cx, 74, 16, 120).setInteractive({ useHandCursor: true });
+            const barZone = this.add.zone(cx, 94, 20, 152).setInteractive({ useHandCursor: true });
             barZone.on('pointerover', () => {
                 if (!this.legacyTooltip) return;
                 const n = gameState.legacy?.[el] ?? 0;
@@ -333,20 +337,58 @@ export default class uiScene extends Phaser.Scene {
                 }
             });
 
-            this.legacyContainer.add([track, fill, countText, labelText, barZone]);
-            this.legacyBars[el] = { fill, countText, maxBarH };
+            this.legacyContainer.add([track, fill, glow, countText, iconNode, barZone]);
+            this.legacyBars[el] = { fill, glow, countText, maxBarH, barW, pulseTween: null };
         });
+
+        // Threshold line across all 4 bars at balance.legacy.threshold
+        this.legacyThresholdLine = this.add.rectangle(42, barBottomY - maxBarH, 80, 2, hexToInt(colors.panelEdge), 0.95);
+        this.legacyContainer.add(this.legacyThresholdLine);
+        this.legacyBarBottomY = barBottomY;
+        this.legacyMaxBarH = maxBarH;
     };
 
     updateLegacyMeter = () => {
         if (!this.legacyBars || !this.legacyContainer?.scene) return;
         const legacy = gameState.legacy || {};
-        const maxVal = Math.max(balance.legacy.threshold, ...Object.values(legacy));
+        const threshold = balance.legacy.threshold;
+        const maxVal = Math.max(threshold, ...Object.values(legacy));
+        const reduceFlashing = Boolean(getSetting("reduceFlashing"));
+
+        if (this.legacyThresholdLine && maxVal > 0) {
+            const threshH = Math.round((threshold / maxVal) * this.legacyMaxBarH);
+            this.legacyThresholdLine.setY(this.legacyBarBottomY - threshH);
+        }
+
         Object.entries(this.legacyBars).forEach(([el, entry]) => {
             const count = legacy[el] ?? 0;
             const height = maxVal > 0 ? Math.round((count / maxVal) * entry.maxBarH) : 0;
-            entry.fill.setDisplaySize(10, height);
+            entry.fill.setDisplaySize(entry.barW, height);
+            entry.glow.setDisplaySize(entry.barW, height);
             entry.countText.setText(String(count));
+
+            const atThreshold = count >= threshold;
+            if (atThreshold) {
+                if (!entry.pulseTween && !reduceFlashing) {
+                    entry.glow.setAlpha(0.15);
+                    entry.pulseTween = this.tweens.add({
+                        targets: entry.glow,
+                        alpha: { from: 0.12, to: 0.45 },
+                        duration: 550,
+                        yoyo: true,
+                        repeat: -1,
+                        ease: "Sine.easeInOut"
+                    });
+                } else if (reduceFlashing) {
+                    entry.glow.setAlpha(0.25);
+                }
+            } else {
+                if (entry.pulseTween) {
+                    entry.pulseTween.stop();
+                    entry.pulseTween = null;
+                }
+                entry.glow.setAlpha(0);
+            }
         });
     };
 
@@ -497,6 +539,9 @@ export default class uiScene extends Phaser.Scene {
 
         this.events.once('shutdown', () => {
             this.clearEnemyUI();
+            if (this.legacyBars) {
+                Object.values(this.legacyBars).forEach((entry) => entry.pulseTween?.stop?.());
+            }
             if (this.legacyContainer) {
                 this.legacyContainer.destroy(true);
                 this.legacyContainer = null;

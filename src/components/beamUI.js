@@ -11,6 +11,8 @@ import PartRender from "../systems/partRender";
 import MessageSystem from "../utils/MessegeSystem";
 import TextBubbleVfx from "../vfx/TextBubbleVfx";
 import Timer from "./timer";
+import { makePanel } from "../ui/uiKit.js";
+import { colors, hexToInt } from "../ui/theme.js";
 
 export default class BeamUI {
     constructor(scene) {
@@ -69,12 +71,36 @@ export default class BeamUI {
     }
 
     buildUI() {
+        // Console Frame (bottom band y=340..540, 3 zones on 8px grid)
+        this.consolePanel = makePanel(this.scene, 480, 440, 960, 200);
+        const zonesG = this.scene.add.graphics();
+        // Left zone: Legacy (x=8..92)
+        zonesG.fillStyle(0x0d1220, 0.72);
+        zonesG.fillRoundedRect(-472, -92, 84, 184, 4);
+        zonesG.lineStyle(1, 0x2b3654, 0.9);
+        zonesG.strokeRoundedRect(-472, -92, 84, 184, 4);
+        // Center zone: Beam Builder (x=96..644)
+        zonesG.fillStyle(0x0d1220, 0.45);
+        zonesG.fillRoundedRect(-384, -92, 548, 184, 4);
+        zonesG.lineStyle(1, 0x2b3654, 0.8);
+        zonesG.strokeRoundedRect(-384, -92, 548, 184, 4);
+        // Right zone: Inspector/Shop (x=648..952)
+        zonesG.fillStyle(0x0d1220, 0.72);
+        zonesG.fillRoundedRect(168, -92, 304, 184, 4);
+        zonesG.lineStyle(1, 0x2b3654, 0.9);
+        zonesG.strokeRoundedRect(168, -92, 304, 184, 4);
+        // Amber accent ticks on zone dividers
+        zonesG.lineStyle(1, hexToInt(colors.panelEdge), 0.35);
+        zonesG.lineBetween(-384, -84, -384, 84);
+        zonesG.lineBetween(168, -84, 168, 84);
+        this.consolePanel.add(zonesG);
+
         // Beam maker logic
         this.beamMakerBG = this.scene.add.rectangle(9.6, 10.8, 124.8, 124.8, 0x000000, 1).setOrigin(0, 0);
         this.beamMaker = this.scene.add.image(0, 0, 'beamMaker');
         this.beamMaker.setDisplaySize(144, 144);
         this.beamMaker.setOrigin(0, 0);
-        this.beamMakerContainer = this.scene.add.container(96, 351);
+        this.beamMakerContainer = this.scene.add.container(96, 344);
         this.midContainer = this.scene.add.container(0, 0);
         this.beamMakerContainer.add(this.beamMakerBG);
         this.beamMakerContainer.add(this.midContainer);
@@ -141,7 +167,7 @@ export default class BeamUI {
         this.chargeBtn.on('pointerdown', () => this.triggerCharge());
 
         // Add all sub-elements to master container for clean show/hide
-        this.container.add([this.beamMakerContainer, this.beamPreviewText, this.refreshBtn, this.coreContainer, this.particleContainer, this.ringContainer, this.fireBeamBtn, this.chargeBtn]);
+        this.container.add([this.consolePanel, this.beamMakerContainer, this.beamPreviewText, this.refreshBtn, this.coreContainer, this.particleContainer, this.ringContainer, this.fireBeamBtn, this.chargeBtn]);
     }
 
     getRowGen(type) {
@@ -475,6 +501,13 @@ export default class BeamUI {
             Math.min(balance.coinCap, this.scene.coinCount + reward)
         );
         this.scene.coinText?.setText(this.scene.coinCount);
+
+        const maxShield = gameState.player.maxShield ?? balance.playerMaxShield;
+        const maxHP = gameState.player.maxHP ?? balance.playerMaxHealth;
+        gameState.player.shield = Math.min(maxShield, gameState.player.shield + balance.recovery.shield);
+        gameState.player.health = Math.min(maxHP, gameState.player.health + balance.recovery.health);
+        gameState.notifyPlayerUpdated();
+
         this.scene.events.emit('scene-over', this.scene.coinCount);
         this.close();
     }

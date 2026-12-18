@@ -171,7 +171,9 @@ export default class Shop {
         if (cost > 0) {
             this.scene.coinCount += cost;
             this.scene.scene.coinText?.setText(this.scene.coinCount);
-            this.scene.textBubbleVfx.showText(`+${cost}`, 96 + el.x, 351 + el.y, 800, "Arial", "20px", "#000", "#66ff99");
+            const originX = this.scene.beamMakerContainer?.x ?? 96;
+            const originY = this.scene.beamMakerContainer?.y ?? 344;
+            this.scene.textBubbleVfx.showText(`+${cost}`, originX + el.x, originY + el.y, 800, "Arial", "20px", "#000", "#66ff99");
         }
 
         this.scene.beam[type] = null;

@@ -9,7 +9,8 @@ import { gameState } from "../data/gameState";
 import BeamUI from "../components/beamUI";
 import balance from "../data/balance.json";
 import visuals from "../data/visuals.json";
-import { rollSpecialTurn, getBeamLegacyMultiplier } from "../data/logics/damageCalculator";
+import { rollSpecialTurn, getBeamLegacyMultiplier, getNextMove } from "../data/logics/damageCalculator";
+import { getSetting } from "../ui/settings.js";
 
 const ELEMENT_COLORS = {
     fire: { hex: visuals.elementColors.fire, int: parseInt(visuals.elementColors.fire.slice(1), 16), short: "F" },
@@ -45,6 +46,16 @@ export default class uiScene extends Phaser.Scene {
         this.clearEnemyUI();
 
         const elMeta = ELEMENT_COLORS[enemy.element] || { hex: "#ffffff", int: 0xffffff, short: "?" };
+        const gameScene = this.scene.get('GameScene');
+        const waveCurrent = (gameScene?.enemyIndex ?? 0) + 1;
+        const waveTotal = gameScene?.enemyList?.length ?? 1;
+
+        this.enemyWaveText = this.add.text(672, 38, `Enemy ${waveCurrent}/${waveTotal}`, {
+            fontSize: '12px',
+            fontFamily: 'Arial',
+            fontStyle: 'bold',
+            color: '#cbd5e1'
+        });
 
         this.enemyNameText = this.add.text(672, 54, `${enemy.name} (${enemy.element})`, {
             fontSize: '13px',
@@ -132,13 +143,46 @@ export default class uiScene extends Phaser.Scene {
             backgroundColor: '#000000cc',
             padding: { x: 4, y: 2 }
         });
-        this.enemyTelegraphText.setVisible(Boolean(enemy.charging));
+        this.enemyTelegraphText.setVisible(false);
 
         this.statusSystem.updateStatus(enemy, this.enemyStatusBox);
         this.refreshCombatHUD();
     };
 
+    getEnemyIntentDisplay(enemy) {
+        if (!enemy?.moves?.length) {
+            return {
+                text: "[!] HEAVY ATTACK INCOMING",
+                color: "#ff9900",
+                visible: Boolean(enemy?.charging)
+            };
+        }
+        const move = getNextMove(enemy);
+        switch (move) {
+            case "strike":
+                return { text: "NEXT: STRIKE", color: "#ffffff", visible: true };
+            case "barrage":
+                return { text: "NEXT: BARRAGE (2 hits)", color: "#ffe066", visible: true };
+            case "pierce":
+                return { text: "NEXT: PIERCE (ignores SP)", color: "#ff5555", visible: true };
+            case "hex": {
+                const statusType = balance.enemyStatusAttacks?.[enemy.element]?.type ?? "status";
+                const statusName = statusType.replace("_", " ");
+                return { text: `NEXT: HEX (${statusName})`, color: "#c084fc", visible: true };
+            }
+            case "guard":
+                return { text: "NEXT: GUARD (enemy restores shield)", color: "#60a5fa", visible: true };
+            case "charge":
+                return { text: "NEXT: CHARGE", color: "#ff9900", visible: true };
+            case "heavy":
+                return { text: "NEXT: HEAVY (break its SP to stagger!)", color: "#ff9900", visible: true };
+            default:
+                return { text: `NEXT: ${String(move).toUpperCase()}`, color: "#ffffff", visible: true };
+        }
+    }
+
     clearEnemyUI = () => {
+        if (this.enemyWaveText) { this.enemyWaveText.destroy(); this.enemyWaveText = null; }
         if (this.enemyNameText) { this.enemyNameText.destroy(); this.enemyNameText = null; }
         if (this.enemyVariantContainer) { this.enemyVariantContainer.destroy(true); this.enemyVariantContainer = null; }
         if (this.enemyVariantTooltip) { this.enemyVariantTooltip.destroy(); this.enemyVariantTooltip = null; }
@@ -203,9 +247,12 @@ export default class uiScene extends Phaser.Scene {
             this.beamUI.updateBeamPreview?.();
         }
 
-        // Enemy heavy attack telegraph
+        // Enemy next-move intent / legacy heavy attack telegraph
         if (this.enemyTelegraphText?.scene) {
-            this.enemyTelegraphText.setVisible(Boolean(gameState.enemy?.charging));
+            const intent = this.getEnemyIntentDisplay(gameState.enemy);
+            this.enemyTelegraphText.setText(intent.text);
+            this.enemyTelegraphText.setColor(intent.color);
+            this.enemyTelegraphText.setVisible(intent.visible);
         }
 
         this.beamUI?.updateRefreshButtons();
@@ -214,6 +261,7 @@ export default class uiScene extends Phaser.Scene {
 
     buildLegacyMeter = () => {
         this.legacyContainer = this.add.container(12, 351);
+        this.legacyContainer.setDepth(5);
         const bg = this.add.rectangle(0, 0, 74, 144, 0x000000, 0.72).setOrigin(0, 0);
         bg.setStrokeStyle(1, 0x556677, 0.9);
         const header = this.add.text(37, 8, 'LEGACY', {
@@ -349,15 +397,22 @@ export default class uiScene extends Phaser.Scene {
         this.lastStanceBadge.setVisible(false);
 
         // Pause Button
+        this.openPauseMenu = () => {
+            if (this.isGameEnding || !this.sys?.isActive()) return;
+            if (this.scene.isActive('PauseScene') || this.scene.isPaused('uiScene')) return;
+            this.scene.pause('GameScene');
+            this.scene.pause('uiScene');
+            this.scene.launch('PauseScene');
+        };
         this.pause = this.add.image(38.4, 38.4, 'pauseCoin', 0);
         this.pause.setScrollFactor(0);
         this.pause.setDisplaySize(38.4, 38.4);
         this.pause.setInteractive({ useHandCursor: true });
-        this.pause.on('pointerdown', () => {
-            this.scene.pause('GameScene');
-            this.scene.pause('uiScene');
-            this.scene.launch('PauseScene');
-        });
+        this.pause.on('pointerdown', this.openPauseMenu);
+
+        this.onPauseKey = () => this.openPauseMenu();
+        this.input.keyboard?.on('keydown-ESC', this.onPauseKey);
+        this.input.keyboard?.on('keydown-P', this.onPauseKey);
 
         // Coins
         this.coinContainer = this.add.rectangle(100, 28, 64, 24, 0x000000, 1);
@@ -394,14 +449,16 @@ export default class uiScene extends Phaser.Scene {
 
         this.onLastStanceTriggered = () => {
             if (!this.sys?.isActive()) return;
-            const flash = this.add.rectangle(480, 270, 960, 540, 0xff5500, 0.45);
-            flash.setDepth(500);
-            this.tweens.add({
-                targets: flash,
-                alpha: 0,
-                duration: 600,
-                onComplete: () => flash.destroy()
-            });
+            if (!getSetting("reduceFlashing")) {
+                const flash = this.add.rectangle(480, 270, 960, 540, 0xff5500, 0.45);
+                flash.setDepth(500);
+                this.tweens.add({
+                    targets: flash,
+                    alpha: 0,
+                    duration: 600,
+                    onComplete: () => flash.destroy()
+                });
+            }
             this.beamUI?.textBubbleVfx?.showText(
                 "LAST STANCE!",
                 220,
@@ -422,7 +479,14 @@ export default class uiScene extends Phaser.Scene {
             this.time.delayedCall(1000, () => {
                 if (!this.sys?.isActive()) return;
                 this.scene.stop('GameScene');
-                this.scene.start('EndScene', { status: 'lose', level: this.level });
+                this.scene.start('EndScene', {
+                    status: 'lose',
+                    level: this.level,
+                    turns: gameState.turnInLevel,
+                    coins: this.coinCount ?? 0,
+                    enemyElement: gameState.enemy?.element ?? null,
+                    legacy: { ...gameState.legacy }
+                });
             });
         };
 
@@ -446,10 +510,13 @@ export default class uiScene extends Phaser.Scene {
             gameState.off('player-updated', this.onPlayerUpdated);
             gameState.off('last-stance-triggered', this.onLastStanceTriggered);
             gameState.off('player-dead', this.onPlayerDead);
+            this.input.keyboard?.off('keydown-ESC', this.onPauseKey);
+            this.input.keyboard?.off('keydown-P', this.onPauseKey);
         });
 
         // Initialize BeamUI Component
         this.beamUI = new BeamUI(this);
+        this.beamUI.container.setDepth(2);
 
         this.onPlayerTurnStart = () => {
             gameState.turnInFight += 1;

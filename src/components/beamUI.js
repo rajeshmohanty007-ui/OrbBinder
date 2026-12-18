@@ -280,16 +280,19 @@ export default class BeamUI {
     }
 
     async damageHandler() {
+        const GameScene = this.scene.scene.get('GameScene');
         const shieldBefore = gameState.enemy.shield;
+        const wasCharged = Boolean(gameState.player.charged);
         const result = calculateBeamDamage({
             core: this.beam.core,
             particle: this.beam.particle,
             ring: this.beam.ring,
             playerStatus: gameState.player.status,
             enemy: gameState.enemy,
-            charged: gameState.player.charged,
+            charged: wasCharged,
             stanceCounter: gameState.player.stanceCounter,
-            specialTurn: gameState.specialTurn
+            specialTurn: gameState.specialTurn,
+            legacy: gameState.legacy
         });
 
         if (balance.DEBUG_BALANCE) {
@@ -302,12 +305,15 @@ export default class BeamUI {
                 ringDmg: result.ringDmg,
                 resonance: result.resonance,
                 attackUp: result.attackUp,
+                weakened: result.weakened,
                 charged: result.charged,
                 stance: result.stance,
                 special: result.special,
-                adaptationMult: result.adaptationMult,
+                legacyN: result.legacyN,
+                legacyMult: Number(result.legacyMult.toFixed(4)),
                 resistMult: result.resistMult,
                 elementMult: result.elementMult,
+                absorbFraction: Number(result.absorbFraction.toFixed(3)),
                 final: result.final,
                 shieldDmg: result.shieldDmg,
                 hpDmg: result.hpDmg
@@ -325,13 +331,20 @@ export default class BeamUI {
         if (gameState.enemy.charging && shieldBefore > 0 && gameState.enemy.shield <= 0) {
             gameState.enemy.charging = false;
             gameState.enemy.weakNext = true;
-            this.textBubbleVfx.showText("STAGGERED!", 750, 220, 1500, "Arial", "24px", "#000000", "#ffd700");
+            GameScene?.variantFx?.showStaggered(GameScene.enemySprite);
         }
 
-        await tickDotEffects(gameState.player, gameState.enemy, this.scene.heroFeed, this.scene.enemyFeed);
+        await tickDotEffects(null, gameState.enemy, null, this.scene.enemyFeed);
 
         const coreElement = this.beam.core ? this.data.core[this.beam.core]?.element : null;
-        gameState.pushEnemyHistory(coreElement);
+        if (coreElement && gameState.enemy.resistSet?.has(coreElement)) {
+            GameScene?.variantFx?.showResistFeedback(this.scene, "resist");
+        } else if (result.elementMult >= 1.5) {
+            GameScene?.variantFx?.showResistFeedback(this.scene, "weak");
+        }
+        if (!wasCharged) {
+            gameState.updateLegacy(coreElement);
+        }
         gameState.player.charged = false;
 
         gameState.notifyAll();
@@ -375,6 +388,7 @@ export default class BeamUI {
         }
 
         if (gameState.enemy.health <= 0) {
+            GameScene.variantFx?.cleanup();
             if (GameScene.enemySprite?.active) {
                 GameScene.enemySprite.destroy();
             }

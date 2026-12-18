@@ -15,6 +15,15 @@ export function buildResistSet(element, isResistant) {
     return set;
 }
 
+export function getBeatenElement(element) {
+    const row = balance.elementMatrix?.[element];
+    if (!row) return null;
+    for (const [target, mult] of Object.entries(row)) {
+        if (mult === 1.5) return target;
+    }
+    return null;
+}
+
 export function buildEnemyState(enemyData = {}) {
     const variant = enemyData.variant || "grunt";
     const variantConfig = balance.variants?.[variant] ?? balance.variants?.grunt ?? {};
@@ -47,10 +56,10 @@ export function buildEnemyState(enemyData = {}) {
         attack,
         absorption,
         reward: enemyData.reward ?? 12,
-        history: [],
         charging: false,
         weakNext: false,
-        turnK: 0
+        turnK: 0,
+        hitCount: 0
     };
 }
 
@@ -65,6 +74,8 @@ class GameStateManager extends Phaser.Events.EventEmitter {
         this.turnInLevel = 0;
         this.specialTurn = null;
         this.rerollsUsed = 0;
+        this.nextEnemyElement = null;
+        this.legacy = { fire: 0, water: 0, wind: 0, earth: 0 };
         this.player = {
             maxHP: balance.playerMaxHealth,
             health: balance.playerMaxHealth,
@@ -80,10 +91,11 @@ class GameStateManager extends Phaser.Events.EventEmitter {
         this.enemy = buildEnemyState();
     }
 
-    setEnemy(enemyData) {
+    setEnemy(enemyData, nextEnemyElement = null) {
         this.turnInFight = 0;
         this.specialTurn = null;
         this.rerollsUsed = 0;
+        this.nextEnemyElement = nextEnemyElement ?? null;
         this.player.status = [];
         this.player.charged = false;
         this.player.chargeTurn = false;
@@ -91,15 +103,12 @@ class GameStateManager extends Phaser.Events.EventEmitter {
         this.emit('enemy-updated', this.enemy);
     }
 
-    pushEnemyHistory(coreElement) {
-        if (!coreElement || !this.enemy) return;
-        const windowSize = balance.adaptation.window;
-        if (!Array.isArray(this.enemy.history)) {
-            this.enemy.history = [];
-        }
-        this.enemy.history.push(coreElement);
-        if (this.enemy.history.length > windowSize) {
-            this.enemy.history = this.enemy.history.slice(-windowSize);
+    updateLegacy(coreElement) {
+        if (!coreElement || !Object.prototype.hasOwnProperty.call(this.legacy, coreElement)) return;
+        this.legacy[coreElement] += 1;
+        const beaten = getBeatenElement(coreElement);
+        if (beaten && Object.prototype.hasOwnProperty.call(this.legacy, beaten)) {
+            this.legacy[beaten] = Math.max(0, this.legacy[beaten] - 1);
         }
     }
 

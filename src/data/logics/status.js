@@ -1,11 +1,14 @@
 import db from "../db.json";
 import balance from "../balance.json";
 
-const DURATION_EFFECT_TYPES = new Set(["burn", "poison", "attack_down", "attack_up"]);
+const DURATION_EFFECT_TYPES = new Set(["burn", "poison", "attack_down", "attack_up", "weaken"]);
 const SCALED_VALUE_EFFECT_TYPES = new Set(["heal", "spGain", "break_shield"]);
 
-const addOrRefresh = (state, effect, { charged = false } = {}) => {
+export const addOrRefresh = (state, effect, { charged = false, forceRefresh = false } = {}) => {
     const scaledEffect = { ...effect };
+    if (Array.isArray(effect.removes)) {
+        scaledEffect.removes = [...effect.removes];
+    }
     if (charged) {
         if (SCALED_VALUE_EFFECT_TYPES.has(scaledEffect.type) && typeof scaledEffect.value === "number") {
             scaledEffect.value = Math.round(scaledEffect.value * balance.charge.effectMult);
@@ -20,16 +23,20 @@ const addOrRefresh = (state, effect, { charged = false } = {}) => {
     if (DURATION_EFFECT_TYPES.has(scaledEffect.type)) {
         const duration = scaledEffect.duration ?? balance.statusDefaultDuration;
         if (existing) {
-            existing.value = Math.max(existing.value ?? 0, scaledEffect.value ?? 0);
-            existing.duration = Math.max(existing.duration ?? 0, duration);
-            if (!charged) {
+            if (forceRefresh) {
+                existing.value = scaledEffect.value;
                 existing.duration = duration;
+            } else {
+                existing.value = Math.max(existing.value ?? 0, scaledEffect.value ?? 0);
+                existing.duration = charged ? Math.max(existing.duration ?? 0, duration) : duration;
             }
         } else {
             state.status.push({ ...scaledEffect, duration });
         }
     } else if (existing) {
-        if (scaledEffect.value) {
+        if (scaledEffect.type === "cleanse" && Array.isArray(scaledEffect.removes)) {
+            existing.removes = Array.from(new Set([...(existing.removes || []), ...scaledEffect.removes]));
+        } else if (scaledEffect.value) {
             existing.value = (existing.value ?? 0) + scaledEffect.value;
         }
     } else {
@@ -51,6 +58,21 @@ const ImmediateEffects = {
     break_shield: async (state, effect, feed) => {
         await feed.AddDamage("SP -" + effect.value);
         state.shield = Math.max(0, state.shield - effect.value);
+    },
+    cleanse: async (state, effect, feed) => {
+        const toRemove = new Set(effect.removes || []);
+        if (toRemove.size === 0 || !Array.isArray(state.status)) return;
+        let removedAny = false;
+        state.status = state.status.filter(e => {
+            if (e !== effect && toRemove.has(e.type)) {
+                removedAny = true;
+                return false;
+            }
+            return true;
+        });
+        if (removedAny && feed?.AddHealing) {
+            await feed.AddHealing("Cleanse!");
+        }
     }
 };
 
@@ -88,6 +110,7 @@ export async function updateStatus(strikerStatus, enemyStatus, beam, options = {
 }
 
 async function runEffectsMap(statusOwner, effectsMap, feed) {
+    if (!statusOwner?.status) return;
     for (const effect of [...statusOwner.status]) {
         const handler = effectsMap[effect.type];
         if (handler) {
@@ -115,16 +138,62 @@ export async function applyStatus(strikerStatus, enemyStatus, heroFeed, enemyFee
 }
 
 /**
- * Decrement duration of attack_up (on hero) and attack_down (on enemy) after each enemy attack.
+ * Apply elemental enemy status attack on player (every Nth actual hit).
  */
-export function decrementAttackStatuses(player, enemy) {
+export function applyEnemyStatusAttack(player, enemy) {
+    const cfg = balance.enemyStatusAttacks;
+    if (!cfg || !player || !enemy) return null;
+    const template = cfg[enemy.element];
+    if (!template) return null;
+
+    if (template.type === "shield_drain") {
+        const prevShield = player.shield ?? 0;
+        const appliedValue = Math.min(prevShield, template.value);
+        player.shield = Math.max(0, prevShield - template.value);
+        return { ...template, appliedValue };
+    }
+
+    addOrRefresh(player, template, { forceRefresh: true });
+    return { ...template };
+}
+
+/**
+ * Synchronously tick burn and poison DOT effects straight to HP (ignoring shield).
+ */
+export function tickDotDamageSync(entity) {
+    const ticks = [];
+    if (!entity?.status) return ticks;
+    for (const effect of [...entity.status]) {
+        if (effect.type === "burn" || effect.type === "poison") {
+            const damage = effect.value ?? 0;
+            entity.health = Math.max(0, entity.health - damage);
+            effect.duration -= 1;
+            ticks.push({ type: effect.type, damage });
+        }
+    }
+    entity.status = entity.status.filter(
+        e => (e.type !== "burn" && e.type !== "poison") || e.duration > 0
+    );
+    return ticks;
+}
+
+/**
+ * Decrement duration of attack_up / weaken (on hero) and attack_down (on enemy).
+ */
+export function decrementAttackStatuses(player, enemy, { skipPlayerWeaken = false } = {}) {
     if (player?.status) {
+        const playerTypes = new Set(["attack_up"]);
+        if (!skipPlayerWeaken) {
+            playerTypes.add("weaken");
+        }
         player.status.forEach(effect => {
-            if (effect.type === "attack_up" && typeof effect.duration === "number") {
+            if (playerTypes.has(effect.type) && typeof effect.duration === "number") {
                 effect.duration -= 1;
             }
         });
-        player.status = player.status.filter(effect => effect.type !== "attack_up" || effect.duration > 0);
+        player.status = player.status.filter(
+            effect => !playerTypes.has(effect.type) || effect.duration > 0
+        );
     }
     if (enemy?.status) {
         enemy.status.forEach(effect => {

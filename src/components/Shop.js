@@ -18,8 +18,17 @@ export default class Shop {
 
         this.damageValue = this.scene.add.text(200, 48, '', { color: '#eece2eff', backgroundColor: "#000000", padding: { x: 10, y: 5 } });
 
+        this.effectText = this.scene.add.text(132, 74, '', {
+            fontSize: '11px',
+            fontFamily: 'Arial',
+            color: '#bfe8ff',
+            backgroundColor: '#000000cc',
+            padding: { x: 6, y: 3 },
+            wordWrap: { width: 176 }
+        });
+
         this.buyBtn = this.scene.add.rectangle(
-            132, 96, 100, 40, 0x1d5f00
+            132, 108, 100, 40, 0x1d5f00
         );
         this.buyBtn.setOrigin(0, 0);
         this.buyBtn.setInteractive({
@@ -33,9 +42,9 @@ export default class Shop {
                 this.selectedItem
             );
         });
-        this.buyBtnText = this.scene.add.text(136, 106, 'Buy');
-        this.costText = this.scene.add.text(180, 106, '');
-        this.coinIcon = this.scene.add.image(210, 114, 'pauseCoin', 1);
+        this.buyBtnText = this.scene.add.text(136, 118, 'Buy');
+        this.costText = this.scene.add.text(180, 118, '');
+        this.coinIcon = this.scene.add.image(210, 126, 'pauseCoin', 1);
         this.coinIcon.setScale(0.5);
 
         this.container.add([
@@ -43,6 +52,7 @@ export default class Shop {
             this.name,
             this.damageLabel,
             this.damageValue,
+            this.effectText,
             this.buyBtn,
             this.buyBtnText,
             this.costText,
@@ -78,6 +88,9 @@ export default class Shop {
         this.name.setColor(elementColor[currentElement.element] || "#ffffffff");
         this.damageValue.setText(currentElement.damage);
         this.costText.setText(currentElement.cost);
+        const effectsSummary = this.formatEffects(currentElement.effect);
+        this.effectText.setText(effectsSummary);
+        this.effectText.setVisible(Boolean(effectsSummary));
 
         this.selectedName = name;
         this.selectedType = type;
@@ -108,7 +121,6 @@ export default class Shop {
             this.scene.coinCount -= cost;
             this.scene.textBubbleVfx.showText(`-${cost}`, 658 + 132, 358 + 96, 1000, "Fantasy", "32px", null, "#ef2828ff");
             this.scene.textBubbleVfx.BreatheStop(el);
-            el.getData?.('penaltyBadge')?.destroy();
             el.clearTint?.();
             containerHelper[type].remove(el);
             el.setPosition(posHelper[type][0], posHelper[type][1]);
@@ -121,6 +133,31 @@ export default class Shop {
         this.hideShop();
         this.scene.selectionSystem.clearSelection();
 
+    }
+    formatEffects(effects) {
+        if (!Array.isArray(effects) || effects.length === 0) return '';
+        return effects.map(ef => {
+            switch (ef.type) {
+                case 'cleanse':
+                    return `Cleanse: ${(ef.removes || []).join(', ')}`;
+                case 'heal':
+                    return `Heal +${ef.value}`;
+                case 'spGain':
+                    return `SP +${ef.value}`;
+                case 'burn':
+                    return `Burn ${ef.value}/t (${ef.duration}t)`;
+                case 'poison':
+                    return `Poison ${ef.value}/t (${ef.duration}t)`;
+                case 'attack_up':
+                    return `ATK +${ef.value}% (${ef.duration}t)`;
+                case 'attack_down':
+                    return `Enemy ATK -${ef.value}% (${ef.duration}t)`;
+                case 'break_shield':
+                    return `Break SP -${ef.value}`;
+                default:
+                    return ef.type;
+            }
+        }).join(' | ');
     }
     hideShop() {
         this.container.setVisible(false);

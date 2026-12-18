@@ -1,5 +1,6 @@
 import db from "../db.json";
 import balance from "../balance.json";
+import { applyEnemyStatusAttack, decrementAttackStatuses, tickDotDamageSync } from "./status";
 
 /**
  * Look up the elemental damage multiplier for attackerElement vs defenderElement.
@@ -14,16 +15,38 @@ export function getElementMultiplier(attackerElement, defenderElement) {
 }
 
 /**
- * Compute adaptation multiplier from the enemy's recent core element history.
+ * Compute raw legacy multiplier for counter n.
  */
-export function getAdaptationMultiplier(coreElement, enemy = {}) {
+export function getLegacyMultiplier(n = 0) {
+    const { linearRate, threshold, growth } = balance.legacy;
+    if (n <= threshold) {
+        return 1 + linearRate * n;
+    }
+    const baseAtThreshold = 1 + linearRate * threshold;
+    return baseAtThreshold * Math.pow(growth, n - threshold);
+}
+
+/**
+ * Compute effective legacy multiplier for a beam of coreElement against enemyElement.
+ * Divides if the enemy's element beats the beam's element; otherwise multiplies.
+ */
+export function getBeamLegacyMultiplier(coreElement, enemyElement, legacy = {}) {
     if (!coreElement) return 1;
-    const history = Array.isArray(enemy.history) ? enemy.history : [];
-    const windowHistory = history.slice(-balance.adaptation.window);
-    const repeats = windowHistory.filter(el => el === coreElement).length;
-    const variantCfg = enemy.variantConfig ?? balance.variants?.[enemy.variant || "grunt"] ?? {};
-    const rate = variantCfg.adaptRate ?? balance.adaptation.ratePerRepeat;
-    return 1 - rate * repeats;
+    const n = legacy[coreElement] ?? 0;
+    const raw = getLegacyMultiplier(n);
+    if (raw === 1) return 1;
+    const enemyBeatsBeam = getElementMultiplier(enemyElement, coreElement) === 1.5;
+    return enemyBeatsBeam ? (1 / raw) : raw;
+}
+
+/**
+ * Compute dynamic shield absorption fraction clamped between lowerLimit and upperLimit.
+ */
+export function getDynamicAbsorbFraction(currentShield = 0, maxShield = 0, tweak = 0, maxUpper = null) {
+    const { lowerLimit, upperLimit } = balance.shieldAbsorption;
+    const ratio = maxShield > 0 ? currentShield / maxShield : 0;
+    const effectiveUpper = maxUpper !== null ? maxUpper : upperLimit;
+    return Math.max(lowerLimit, Math.min(effectiveUpper, ratio + tweak));
 }
 
 /**
@@ -44,7 +67,7 @@ export function rollSpecialTurn(turnInFight, rng = Math.random) {
 }
 
 /**
- * Compute full beam damage breakdown and enemy shield/HP split.
+ * Compute full beam damage breakdown and dynamic enemy shield/HP split.
  */
 export function calculateBeamDamage({
     core,
@@ -54,7 +77,8 @@ export function calculateBeamDamage({
     enemy = {},
     charged = false,
     stanceCounter = 0,
-    specialTurn = null
+    specialTurn = null,
+    legacy = {}
 }) {
     const coreData = core ? db.core[core] : null;
     if (!coreData) {
@@ -67,12 +91,15 @@ export function calculateBeamDamage({
             ringDmg: 0,
             resonance: false,
             attackUp: false,
+            weakened: false,
             charged: Boolean(charged),
             stance: stanceCounter > 0,
             special: specialTurn ? `${specialTurn.type}:${specialTurn.element}` : "none",
-            adaptationMult: 1,
+            legacyN: 0,
+            legacyMult: 1,
             resistMult: 1,
             elementMult: 1,
+            absorbFraction: balance.shieldAbsorption.lowerLimit,
             final: 0,
             shieldDmg: 0,
             hpDmg: 0
@@ -99,6 +126,12 @@ export function calculateBeamDamage({
         sub *= (1 + attackUpEffect.value / 100);
     }
 
+    const weakenEffect = playerStatus.find(e => e.type === "weaken");
+    const weakened = Boolean(weakenEffect);
+    if (weakenEffect) {
+        sub *= weakenEffect.value;
+    }
+
     if (charged) {
         sub *= balance.charge.damageMult;
     }
@@ -120,8 +153,9 @@ export function calculateBeamDamage({
     const resistMult = isResistant ? balance.enemy.resistMult : 1;
     mult *= resistMult;
 
-    const adaptationMult = getAdaptationMultiplier(coreData.element, enemy);
-    mult *= adaptationMult;
+    const legacyN = legacy[coreData.element] ?? 0;
+    const legacyMult = getBeamLegacyMultiplier(coreData.element, enemy.element, legacy);
+    mult *= legacyMult;
 
     let specialMult = 1;
     if (specialTurn && specialTurn.element === coreData.element) {
@@ -130,9 +164,17 @@ export function calculateBeamDamage({
     mult *= specialMult;
 
     const final = Math.round(sub * mult);
-    const absorption = enemy.absorption ?? 0;
     const enemyShield = enemy.shield ?? 0;
-    const shieldDmg = Math.min(enemyShield, Math.round(final * absorption));
+    const enemyMaxShield = enemy.maxShield ?? enemyShield;
+    const baseline = balance.shieldAbsorption.baseline;
+    const enemyTweak = (enemy.absorption ?? baseline) - baseline;
+    const variantBonus = enemy.variantConfig?.absorptionBonus ?? 0;
+    const effectiveUpper = Math.min(
+        balance.enemy.maxAbsorption,
+        balance.shieldAbsorption.upperLimit + variantBonus
+    );
+    const absorbFraction = getDynamicAbsorbFraction(enemyShield, enemyMaxShield, enemyTweak, effectiveUpper);
+    const shieldDmg = Math.min(enemyShield, Math.round(final * absorbFraction));
     const hpDmg = final - shieldDmg;
 
     return {
@@ -144,12 +186,15 @@ export function calculateBeamDamage({
         ringDmg,
         resonance,
         attackUp,
+        weakened,
         charged: Boolean(charged),
         stance,
         special: specialTurn ? `${specialTurn.type}:${specialTurn.element}` : "none",
-        adaptationMult,
+        legacyN,
+        legacyMult,
         resistMult,
         elementMult,
+        absorbFraction,
         final,
         shieldDmg,
         hpDmg
@@ -158,13 +203,14 @@ export function calculateBeamDamage({
 
 /**
  * Compute enemy turn phase and attack damage including enrage, variant cycle,
- * attack_down, chargeTurn, Last Stance, and player shield absorption.
+ * attack_down, chargeTurn, Last Stance, and dynamic player shield absorption.
  */
 export function calculateEnemyAttack({
     attack,
     turnInFight = 1,
     enemyStatus = [],
     playerShield = 0,
+    playerMaxShield = balance.playerMaxShield,
     phaseMult = 1,
     chargeTurn = false,
     stanceCounter = 0
@@ -187,29 +233,37 @@ export function calculateEnemyAttack({
     }
 
     dmg = Math.round(dmg);
-    const shDmg = Math.min(playerShield, Math.round(dmg * balance.playerAbsorption));
+    const absorbFraction = getDynamicAbsorbFraction(playerShield, playerMaxShield);
+    const shDmg = Math.min(playerShield, Math.round(dmg * absorbFraction));
     const hpDmg = dmg - shDmg;
 
     return {
         attack,
         enrage,
         attackDown,
+        absorbFraction,
         dmg,
         shDmg,
         hpDmg
     };
 }
 
+function triggerLastStanceIfNeeded(player) {
+    const maxHP = player.maxHP ?? balance.playerMaxHealth;
+    const threshold = maxHP * balance.lastStance.hpThresholdPct;
+    if (player.health <= threshold && !player.stanceUsed) {
+        player.stanceUsed = true;
+        if (player.health <= 0) {
+            player.health = 1;
+        }
+        player.stanceCounter = balance.lastStance.durationPlayerTurns + 1;
+        return true;
+    }
+    return false;
+}
+
 /**
- * Execute full enemy turn order (section 8):
- * 1. turnK += 1
- * 2. Variant cycle (striker): phase 1 normal, phase 2 skip + charging, phase 0 heavy/weak/normal
- * 3. Damage with enrage, attack_down, chargeTurn, Last Stance, and shield split
- * 4. Last Stance trigger check
- * 5. Leech heal
- * 6. Tank shield regen (end of every enemy turn)
- * 7. Decrement attack_down / attack_up
- * 8. Decrement stanceCounter, clear chargeTurn
+ * Execute full enemy turn order (section 8) plus elemental status attacks and player DOT ticks.
  */
 export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1 }) {
     enemy.turnK = (enemy.turnK ?? 0) + 1;
@@ -246,11 +300,14 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1 }) {
 
     let enrage = 1;
     let attackDown = false;
+    let absorbFraction = balance.shieldAbsorption.lowerLimit;
     let dmg = 0;
     let shDmg = 0;
     let hpDmg = 0;
     let triggeredLastStance = false;
     let leechHeal = 0;
+    let appliedPlayerStatus = null;
+    let appliedWeakenThisTurn = false;
 
     if (attacking) {
         const atkResult = calculateEnemyAttack({
@@ -258,12 +315,14 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1 }) {
             turnInFight,
             enemyStatus: enemy.status ?? [],
             playerShield: player.shield,
+            playerMaxShield: player.maxShield ?? balance.playerMaxShield,
             phaseMult,
             chargeTurn: hadChargeTurn,
             stanceCounter: player.stanceCounter ?? 0
         });
         enrage = atkResult.enrage;
         attackDown = atkResult.attackDown;
+        absorbFraction = atkResult.absorbFraction;
         dmg = atkResult.dmg;
         shDmg = atkResult.shDmg;
         hpDmg = atkResult.hpDmg;
@@ -271,15 +330,16 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1 }) {
         player.shield = Math.max(0, player.shield - shDmg);
         player.health = Math.max(0, player.health - hpDmg);
 
-        const maxHP = player.maxHP ?? balance.playerMaxHealth;
-        const threshold = maxHP * balance.lastStance.hpThresholdPct;
-        if (player.health <= threshold && !player.stanceUsed) {
-            player.stanceUsed = true;
-            if (player.health <= 0) {
-                player.health = 1;
-            }
-            player.stanceCounter = balance.lastStance.durationPlayerTurns + 1;
+        if (triggerLastStanceIfNeeded(player)) {
             triggeredLastStance = true;
+        }
+
+        enemy.hitCount = (enemy.hitCount ?? 0) + 1;
+        if (enemy.hitCount % balance.enemyStatusAttacks.applyEveryNthHit === 0) {
+            appliedPlayerStatus = applyEnemyStatusAttack(player, enemy);
+            if (appliedPlayerStatus?.type === "weaken") {
+                appliedWeakenThisTurn = true;
+            }
         }
 
         if (variantCfg.leechPct) {
@@ -294,21 +354,11 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1 }) {
         enemy.shield = Math.min(enemy.maxShield, enemy.shield + regen);
     }
 
-    if (player.status) {
-        player.status.forEach(effect => {
-            if (effect.type === "attack_up" && typeof effect.duration === "number") {
-                effect.duration -= 1;
-            }
-        });
-        player.status = player.status.filter(effect => effect.type !== "attack_up" || effect.duration > 0);
-    }
-    if (enemy.status) {
-        enemy.status.forEach(effect => {
-            if (effect.type === "attack_down" && typeof effect.duration === "number") {
-                effect.duration -= 1;
-            }
-        });
-        enemy.status = enemy.status.filter(effect => effect.type !== "attack_down" || effect.duration > 0);
+    decrementAttackStatuses(player, enemy, { skipPlayerWeaken: appliedWeakenThisTurn });
+
+    const playerDotTicks = tickDotDamageSync(player);
+    if (playerDotTicks.length > 0 && triggerLastStanceIfNeeded(player)) {
+        triggeredLastStance = true;
     }
 
     if ((player.stanceCounter ?? 0) > 0) {
@@ -326,9 +376,12 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1 }) {
         triggeredLastStance,
         leechHeal,
         regen,
+        appliedPlayerStatus,
+        playerDotTicks,
         attack: enemy.attack ?? 0,
         enrage,
         attackDown,
+        absorbFraction,
         dmg,
         shDmg,
         hpDmg

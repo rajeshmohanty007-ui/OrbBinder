@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "grunt":     { "scale": 1.0,  "ballScale": 1.0, "idleTimeScale": 1.0 },
+    "tank":      { "scale": 1.3,  "ballScale": 1.4, "idleTimeScale": 0.75 },
+    "striker":   { "scale": 0.9,  "ballScale": 1.0, "idleTimeScale": 1.25 },
+    "resistant": { "scale": 1.0,  "ballScale": 1.0, "idleTimeScale": 1.0 },
+    "leech":     { "scale": 1.0,  "ballScale": 1.0, "idleTimeScale": 1.0 }
+  },
+  "heavyBallScale": 1.6,
+  "heavyBallTint": "0xff4040",
+  "elementColors": { "fire": "#eb564b", "water": "#4aa8eb", "wind": "#d9f2ee", "earth": "#b8844a" },
+  "variantBadge": {
+    "tank":      { "letter": "T", "color": "#8a94a6", "tip": "Tank: regenerates shield" },
+    "striker":   { "letter": "S", "color": "#ff9a3c", "tip": "Striker: heavy hit every 3rd turn. Break its shield to stagger it" },
+    "resistant": { "letter": "R", "color": "#9fb4c8", "tip": "Resistant: resists two elements" },
+    "leech":     { "letter": "L", "color": "#c44a8a", "tip": "Leech: heals from damage it deals" }
+  }
+}

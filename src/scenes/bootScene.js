@@ -52,7 +52,10 @@ export default class BootScene extends Phaser.Scene {
         this.load.image('dun-gr', '/src/assets/tiles/dun-ground.png');
         this.load.image('dun-bg', '/src/assets/tiles/bg2.png');
         this.load.spritesheet('hero', '/src/assets/sprites/warrior-sps.png', { frameWidth: 48, frameHeight: 48 });
-        this.load.spritesheet('creeper', '/src/assets/sprites/creeper_sps.png', { frameWidth: 64, frameHeight: 64 });
+        ['fire', 'water', 'wind', 'earth'].forEach((el) => {
+            this.load.spritesheet(`creeper_${el}`, `/src/assets/sprites/enemies/sprites/creeper_${el}.png`, { frameWidth: 64, frameHeight: 64 });
+            this.load.spritesheet(`poisonBall_${el}`, `/src/assets/sprites/enemies/sprites/poisonball_${el}.png`, { frameWidth: 32, frameHeight: 32 });
+        });
         this.load.image('sky', '/src/assets/tiles/sky.png');
         this.load.image('pillar', '/src/assets/sprites/pillar.png');
         this.load.image('pillar_broken', '/src/assets/sprites/pillar_broken.png');
@@ -74,7 +77,6 @@ export default class BootScene extends Phaser.Scene {
             this.load.spritesheet(textures.mid, paths.mid, { frameWidth: 64, frameHeight: 64 });
             this.load.spritesheet(textures.end, paths.end, { frameWidth: 64, frameHeight: 64 });
         });
-        this.load.spritesheet('poisonBall', '/src/assets/sprites/PoisonBall.png', { frameWidth: 32, frameHeight: 32 });
         this.load.spritesheet('particles2', '/src/assets/sprites/Particles.png', { frameWidth: 8, frameHeight: 8 });
 
         // --- UI Scene Assets ---

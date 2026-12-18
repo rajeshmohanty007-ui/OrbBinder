@@ -9,42 +9,20 @@ import FeedText from "../vfx/feedText";
 import { gameState } from "../data/gameState";
 import BeamUI from "../components/beamUI";
 import balance from "../data/balance.json";
+import visuals from "../data/visuals.json";
 import { rollSpecialTurn } from "../data/logics/damageCalculator";
 
 const ELEMENT_COLORS = {
-    fire: { hex: "#ff5522", int: 0xff5522, short: "F" },
-    water: { hex: "#22ccff", int: 0x22ccff, short: "W" },
-    wind: { hex: "#f5f2c8", int: 0xf5f2c8, short: "A" },
-    earth: { hex: "#ccdd22", int: 0xccdd22, short: "E" }
-};
-
-const VARIANT_META = {
-    grunt: { label: "GRUNT", color: 0x8899aa, hex: "#b0c0d0" },
-    tank: { label: "TANK", color: 0x3b82f6, hex: "#60a5fa" },
-    striker: { label: "STRIKER", color: 0xf97316, hex: "#fb923c" },
-    resistant: { label: "RESIST", color: 0xa855f7, hex: "#c084fc" },
-    leech: { label: "LEECH", color: 0xdc2626, hex: "#f87171" }
+    fire: { hex: visuals.elementColors.fire, int: parseInt(visuals.elementColors.fire.slice(1), 16), short: "F" },
+    water: { hex: visuals.elementColors.water, int: parseInt(visuals.elementColors.water.slice(1), 16), short: "W" },
+    wind: { hex: visuals.elementColors.wind, int: parseInt(visuals.elementColors.wind.slice(1), 16), short: "A" },
+    earth: { hex: visuals.elementColors.earth, int: parseInt(visuals.elementColors.earth.slice(1), 16), short: "E" }
 };
 
 export function getVariantTooltip(enemy) {
     if (!enemy) return "";
-    switch (enemy.variant) {
-        case "tank":
-            return "Tank: regenerates shield";
-        case "striker":
-            return "Striker: heavy hit every 3rd turn — break its shield to stagger";
-        case "resistant": {
-            const resisted = enemy.resistSet ? [...enemy.resistSet] : [enemy.element];
-            if (resisted.length >= 2) {
-                return `Resistant: resists ${resisted[0]} and ${resisted[1]}`;
-            }
-            return `Resistant: resists ${resisted[0] || enemy.element}`;
-        }
-        case "leech":
-            return "Leech: heals from damage dealt";
-        default:
-            return "";
-    }
+    const badge = visuals.variantBadge?.[enemy.variant];
+    return badge?.tip || "";
 }
 
 export default class uiScene extends Phaser.Scene {
@@ -67,55 +45,85 @@ export default class uiScene extends Phaser.Scene {
         if (!enemy) return;
         this.clearEnemyUI();
 
-        const vMeta = VARIANT_META[enemy.variant] || VARIANT_META.grunt;
         const elMeta = ELEMENT_COLORS[enemy.element] || { hex: "#ffffff", int: 0xffffff, short: "?" };
 
-        this.enemyVariantContainer = this.add.container(672, 26);
-        const iconBg = this.add.rectangle(0, 0, 18, 18, vMeta.color, 1).setOrigin(0, 0);
-        iconBg.setStrokeStyle(1, 0xffffff, 0.8);
-        const iconChar = this.add.text(9, 9, vMeta.label[0], {
-            fontSize: '11px',
-            fontFamily: 'Arial',
-            fontStyle: 'bold',
-            color: '#ffffff'
-        }).setOrigin(0.5);
-        const nameLabel = this.add.text(24, 1, `${enemy.name} [${vMeta.label}] (${enemy.element})`, {
+        this.enemyNameText = this.add.text(672, 54, `${enemy.name} (${enemy.element})`, {
             fontSize: '13px',
             fontFamily: 'Arial',
             fontStyle: 'bold',
             color: elMeta.hex
         });
-        this.enemyVariantContainer.add([iconBg, iconChar, nameLabel]);
 
-        const traitText = getVariantTooltip(enemy);
-        this.enemyTraitText = this.add.text(672, 48, traitText, {
-            fontSize: '11px',
+        this.nextEnemyText = this.add.text(672, 76, '', {
+            fontSize: '12px',
             fontFamily: 'Arial',
-            color: '#dddddd',
-            backgroundColor: traitText ? '#00000088' : undefined,
-            padding: traitText ? { x: 4, y: 2 } : undefined,
-            wordWrap: { width: 278 }
+            fontStyle: 'bold',
+            color: '#ffffff',
+            backgroundColor: '#00000099',
+            padding: { x: 4, y: 2 }
         });
-
-        iconBg.setInteractive({ useHandCursor: Boolean(traitText) });
-        iconBg.on('pointerover', () => {
-            if (this.enemyTraitText && traitText) {
-                this.enemyTraitText.setColor('#ffd700');
-            }
-        });
-        iconBg.on('pointerout', () => {
-            if (this.enemyTraitText) {
-                this.enemyTraitText.setColor('#dddddd');
-            }
-        });
-
-        this.enemyHistoryContainer = this.add.container(672, 82);
+        this.nextEnemyText.setVisible(false);
 
         this.enemyHpCounter = new counter(this, 672, 130, "HP", enemy.health);
         this.enemySpCounter = new counter(this, 672, 145, "SP", enemy.shield);
 
         this.EhpBar = new Healthbar(this, 672, 162, 160, 10, enemy.maxHP);
         this.EspBar = new SPbar(this, 672, 172, 120, 10, enemy.maxShield || enemy.shield);
+
+        // Variant HUD badge (24x24 rounded rect + letter) & resistant element chips (12x12)
+        const badgeCfg = enemy.variant && enemy.variant !== "grunt"
+            ? visuals.variantBadge?.[enemy.variant]
+            : null;
+        if (badgeCfg) {
+            const badgeX = 844;
+            const badgeY = 152;
+            const badgeColorInt = parseInt(badgeCfg.color.slice(1), 16);
+
+            this.enemyVariantContainer = this.add.container(badgeX, badgeY);
+            const badgeBg = this.add.graphics();
+            badgeBg.fillStyle(badgeColorInt, 1);
+            badgeBg.fillRoundedRect(0, 0, 24, 24, 5);
+            badgeBg.lineStyle(1.5, 0xffffff, 0.85);
+            badgeBg.strokeRoundedRect(0, 0, 24, 24, 5);
+
+            const badgeLetter = this.add.text(12, 12, badgeCfg.letter, {
+                fontSize: '14px',
+                fontFamily: 'Arial',
+                fontStyle: 'bold',
+                color: '#ffffff'
+            }).setOrigin(0.5);
+
+            const hitZone = this.add.zone(12, 12, 24, 24).setInteractive({ useHandCursor: true });
+            this.enemyVariantContainer.add([badgeBg, badgeLetter, hitZone]);
+
+            if (enemy.variant === "resistant" && enemy.resistSet) {
+                const resisted = [...enemy.resistSet].slice(0, 2);
+                resisted.forEach((el, idx) => {
+                    const chipColor = ELEMENT_COLORS[el]?.int ?? 0xffffff;
+                    const chip = this.add.circle(34 + idx * 16, 12, 6, chipColor, 1);
+                    chip.setStrokeStyle(1, 0xffffff, 0.85);
+                    this.enemyVariantContainer.add(chip);
+                });
+            }
+
+            this.enemyVariantTooltip = this.add.text(948, 144, badgeCfg.tip, {
+                fontSize: '11px',
+                fontFamily: 'Arial',
+                color: '#ffffff',
+                backgroundColor: '#000000dd',
+                padding: { x: 6, y: 4 },
+                wordWrap: { width: 220 }
+            }).setOrigin(1, 1);
+            this.enemyVariantTooltip.setDepth(40);
+            this.enemyVariantTooltip.setVisible(false);
+
+            hitZone.on('pointerover', () => {
+                if (this.enemyVariantTooltip) this.enemyVariantTooltip.setVisible(true);
+            });
+            hitZone.on('pointerout', () => {
+                if (this.enemyVariantTooltip) this.enemyVariantTooltip.setVisible(false);
+            });
+        }
 
         this.enemyTelegraphText = this.add.text(672, 188, "⚠ HEAVY ATTACK INCOMING", {
             fontSize: '12px',
@@ -132,9 +140,10 @@ export default class uiScene extends Phaser.Scene {
     };
 
     clearEnemyUI = () => {
+        if (this.enemyNameText) { this.enemyNameText.destroy(); this.enemyNameText = null; }
         if (this.enemyVariantContainer) { this.enemyVariantContainer.destroy(true); this.enemyVariantContainer = null; }
-        if (this.enemyTraitText) { this.enemyTraitText.destroy(); this.enemyTraitText = null; }
-        if (this.enemyHistoryContainer) { this.enemyHistoryContainer.destroy(true); this.enemyHistoryContainer = null; }
+        if (this.enemyVariantTooltip) { this.enemyVariantTooltip.destroy(); this.enemyVariantTooltip = null; }
+        if (this.nextEnemyText) { this.nextEnemyText.destroy(); this.nextEnemyText = null; }
         if (this.enemyTelegraphText) { this.enemyTelegraphText.destroy(); this.enemyTelegraphText = null; }
         if (this.EhpBar) { this.EhpBar.destroy(); this.EhpBar = null; }
         if (this.EspBar) { this.EspBar.destroy(); this.EspBar = null; }
@@ -175,30 +184,21 @@ export default class uiScene extends Phaser.Scene {
             }
         }
 
-        // Enemy Adaptation History icons (last 3 beam core elements)
-        if (this.enemyHistoryContainer?.scene) {
-            this.enemyHistoryContainer.removeAll(true);
-            const history = gameState.enemy?.history ?? [];
-            const title = this.add.text(0, 2, "Adapt:", {
-                fontSize: '11px',
-                fontFamily: 'Arial',
-                color: '#cccccc'
-            });
-            this.enemyHistoryContainer.add(title);
-            history.forEach((el, idx) => {
-                const elMeta = ELEMENT_COLORS[el] || { hex: "#ffffff", int: 0x888888, short: "?" };
-                const x = 42 + idx * 22;
-                const box = this.add.rectangle(x, 0, 18, 18, elMeta.int, 0.85).setOrigin(0, 0);
-                box.setStrokeStyle(1, 0xffffff, 0.9);
-                const ch = this.add.text(x + 9, 9, elMeta.short, {
-                    fontSize: '11px',
-                    fontFamily: 'Arial',
-                    fontStyle: 'bold',
-                    color: '#000000'
-                }).setOrigin(0.5);
-                this.enemyHistoryContainer.add([box, ch]);
-            });
+        // Next enemy element preview (hidden when current enemy is the last one)
+        if (this.nextEnemyText?.scene) {
+            const nextEl = gameState.nextEnemyElement;
+            if (nextEl) {
+                const nextMeta = ELEMENT_COLORS[nextEl] || { hex: "#ffffff" };
+                this.nextEnemyText.setText(`Next: ${nextEl.toUpperCase()}`);
+                this.nextEnemyText.setColor(nextMeta.hex);
+                this.nextEnemyText.setVisible(true);
+            } else {
+                this.nextEnemyText.setVisible(false);
+            }
         }
+
+        // Elemental Legacy vertical meter
+        this.updateLegacyMeter();
 
         // Enemy heavy attack telegraph
         if (this.enemyTelegraphText?.scene) {
@@ -207,6 +207,62 @@ export default class uiScene extends Phaser.Scene {
 
         this.beamUI?.updateRefreshButtons();
         this.beamUI?.updateChargeButton();
+    };
+
+    buildLegacyMeter = () => {
+        this.legacyContainer = this.add.container(12, 351);
+        const bg = this.add.rectangle(0, 0, 74, 144, 0x000000, 0.72).setOrigin(0, 0);
+        bg.setStrokeStyle(1, 0x556677, 0.9);
+        const header = this.add.text(37, 8, 'LEGACY', {
+            fontSize: '10px',
+            fontFamily: 'Arial',
+            fontStyle: 'bold',
+            color: '#dde6f0'
+        }).setOrigin(0.5, 0);
+        this.legacyContainer.add([bg, header]);
+
+        this.legacyBars = {};
+        const elements = Object.keys(balance.elementMatrix);
+        const maxBarH = 78;
+        const barBottomY = 116;
+
+        elements.forEach((el, idx) => {
+            const elMeta = ELEMENT_COLORS[el] || { hex: "#ffffff", int: 0xffffff, short: el[0].toUpperCase() };
+            const cx = 13 + idx * 16;
+
+            const track = this.add.rectangle(cx, barBottomY, 10, maxBarH, 0x1a202c, 1).setOrigin(0.5, 1);
+            track.setStrokeStyle(1, 0x3a4658, 0.8);
+            const fill = this.add.rectangle(cx, barBottomY, 10, 0, elMeta.int, 1).setOrigin(0.5, 1);
+
+            const countText = this.add.text(cx, barBottomY - maxBarH - 13, '0', {
+                fontSize: '10px',
+                fontFamily: 'Arial',
+                fontStyle: 'bold',
+                color: elMeta.hex
+            }).setOrigin(0.5, 0);
+
+            const labelText = this.add.text(cx, barBottomY + 5, elMeta.short, {
+                fontSize: '10px',
+                fontFamily: 'Arial',
+                fontStyle: 'bold',
+                color: elMeta.hex
+            }).setOrigin(0.5, 0);
+
+            this.legacyContainer.add([track, fill, countText, labelText]);
+            this.legacyBars[el] = { fill, countText, maxBarH };
+        });
+    };
+
+    updateLegacyMeter = () => {
+        if (!this.legacyBars || !this.legacyContainer?.scene) return;
+        const legacy = gameState.legacy || {};
+        const maxVal = Math.max(balance.legacy.threshold, ...Object.values(legacy));
+        Object.entries(this.legacyBars).forEach(([el, entry]) => {
+            const count = legacy[el] ?? 0;
+            const height = maxVal > 0 ? Math.round((count / maxVal) * entry.maxBarH) : 0;
+            entry.fill.setDisplaySize(10, height);
+            entry.countText.setText(String(count));
+        });
     };
 
     create() {
@@ -221,6 +277,8 @@ export default class uiScene extends Phaser.Scene {
         this.heroFeed = new FeedText(this, 10, 250);
         this.statusSystem = new StatusSystem(this);
         this.statusSystem.updateStatus(gameState.player, this.playerStatusBox);
+        this.buildLegacyMeter();
+        this.updateLegacyMeter();
 
         // Combat status badges & special banner
         this.specialBanner = this.add.text(480, 24, '', {
@@ -338,6 +396,12 @@ export default class uiScene extends Phaser.Scene {
         gameState.on('player-dead', this.onPlayerDead);
 
         this.events.once('shutdown', () => {
+            this.clearEnemyUI();
+            if (this.legacyContainer) {
+                this.legacyContainer.destroy(true);
+                this.legacyContainer = null;
+                this.legacyBars = null;
+            }
             gameState.off('enemy-updated', this.onEnemyUpdated);
             gameState.off('player-updated', this.onPlayerUpdated);
             gameState.off('last-stance-triggered', this.onLastStanceTriggered);

@@ -1,6 +1,5 @@
 import balance from "../data/balance.json";
 import { gameState } from "../data/gameState";
-import { getAdaptationMultiplier } from "../data/logics/damageCalculator";
 
 function shuffleArray(arr) {
     const copy = [...arr];
@@ -103,22 +102,6 @@ export default class PartRender {
                 this.scene.selectionSystem.selectCore(name, el);
             });
             this.scene.coreContainer.add(el);
-
-            const adaptMult = getAdaptationMultiplier(elData.element, gameState.enemy);
-            const penaltyPct = Math.round((1 - adaptMult) * 100);
-            if (penaltyPct > 0) {
-                const penaltyBadge = this.scene.add.text(j * l * 0.05 + 2, 2, `-${penaltyPct}%`, {
-                    fontSize: '10px',
-                    fontFamily: 'Arial',
-                    fontStyle: 'bold',
-                    color: '#ff6666',
-                    backgroundColor: '#000000cc',
-                    padding: { x: 2, y: 1 }
-                });
-                penaltyBadge.setData('isOverlayBadge', true);
-                el.setData('penaltyBadge', penaltyBadge);
-                this.scene.coreContainer.add(penaltyBadge);
-            }
         }
     }
 

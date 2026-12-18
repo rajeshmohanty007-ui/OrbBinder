@@ -9,6 +9,8 @@ import { registerBeamAnimations } from "../Animations/BeamAnimation";
 import { getBeamConfig } from "../data/beamMapping";
 import { gameState } from "../data/gameState";
 import { validateLevelElements } from "../data/levelLoader";
+import { ENEMY_ELEMENTS, getEnemyVisual } from "../utils/enemyVisual";
+import VariantFx from "../vfx/variantFx";
 import level1 from "../data/levels/level1.json";
 
 export default class GameScene extends Phaser.Scene {
@@ -127,30 +129,34 @@ export default class GameScene extends Phaser.Scene {
                 repeat: -1
             });
         }
-        if (!this.anims.exists('creeper-idle')) {
-            this.anims.create({
-                key: 'creeper-idle',
-                frames: this.anims.generateFrameNumbers('creeper', { start: 0, end: 2 }),
-                frameRate: 4,
-                repeat: -1
-            });
-        }
-        if (!this.anims.exists('creeper-attack')) {
-            this.anims.create({
-                key: 'creeper-attack',
-                frames: this.anims.generateFrameNumbers('creeper', { start: 3, end: 11 }),
-                frameRate: 8,
-                repeat: 0
-            });
-        }
-        if (!this.anims.exists('poisonBall')) {
-            this.anims.create({
-                key: 'poisonBall',
-                frames: this.anims.generateFrameNumbers('poisonBall', { start: 0, end: 4 }),
-                frameRate: 10,
-                repeat: -1
-            });
-        }
+        ENEMY_ELEMENTS.forEach((el) => {
+            const creeperKey = `creeper_${el}`;
+            const ballKey = `poisonBall_${el}`;
+            if (!this.anims.exists(`creeper-${el}-idle`)) {
+                this.anims.create({
+                    key: `creeper-${el}-idle`,
+                    frames: this.anims.generateFrameNumbers(creeperKey, { start: 0, end: 2 }),
+                    frameRate: 4,
+                    repeat: -1
+                });
+            }
+            if (!this.anims.exists(`creeper-${el}-attack`)) {
+                this.anims.create({
+                    key: `creeper-${el}-attack`,
+                    frames: this.anims.generateFrameNumbers(creeperKey, { start: 3, end: 11 }),
+                    frameRate: 8,
+                    repeat: 0
+                });
+            }
+            if (!this.anims.exists(`poisonBall-${el}`)) {
+                this.anims.create({
+                    key: `poisonBall-${el}`,
+                    frames: this.anims.generateFrameNumbers(ballKey, { start: 0, end: 4 }),
+                    frameRate: 10,
+                    repeat: -1
+                });
+            }
+        });
         if (!this.anims.exists('fire_particle')) {
             this.anims.create({
                 key: 'fire_particle',
@@ -172,6 +178,7 @@ export default class GameScene extends Phaser.Scene {
     create() {
         // Initalisation
         this.particles = new Particles(this);
+        this.variantFx = new VariantFx(this);
         this.index = 0;
         const worldWidth = 2880;
         const worldHeight = 540;
@@ -224,18 +231,15 @@ export default class GameScene extends Phaser.Scene {
         this.scene.bringToTop('uiScene');
 
         //Enemy Rendering
-        this.enemySprite = this.physics.add.sprite(1920, 216, 'creeper');
-        this.enemySprite.play('creeper-idle');
-        this.enemySprite.setScale(2);
-        this.enemySprite.setDepth(3);
-        this.physics.add.collider(this.enemySprite, this.groundGroup);
         if (!this.enemyList || !this.enemyList.length) {
             this.enemyList = level1;
         }
         validateLevelElements(this.enemyList, this.levelNumber);
         this.enemyIndex = 0;
         gameState.reset();
-        gameState.setEnemy(this.enemyList[this.enemyIndex]);
+        const nextEnemy = this.enemyList[this.enemyIndex + 1];
+        gameState.setEnemy(this.enemyList[this.enemyIndex], nextEnemy?.element ?? null);
+        this.spawnEnemySprite(1920);
 
         //Camera Setup
         this.physics.world.setBounds(0, 0, worldWidth, worldHeight);
@@ -358,10 +362,23 @@ export default class GameScene extends Phaser.Scene {
             if (this.onEnemyAttackOverHandler) {
                 this.events.off('enemy-attack-over', this.onEnemyAttackOverHandler);
             }
+            this.variantFx?.cleanup();
             this.particles.stopBurn(true);
             this.particles.stopPoison(true);
             this.parallax?.destroy();
         });
+    }
+    spawnEnemySprite(x) {
+        const vis = getEnemyVisual(gameState.enemy);
+        const y = 248 - 32 * vis.scale;
+        this.enemySprite = this.physics.add.sprite(x, y, vis.texture);
+        this.enemySprite.setScale(vis.scale);
+        this.enemySprite.setDepth(3);
+        this.enemySprite.body.updateFromGameObject();
+        this.enemySprite.play(vis.idleAnim);
+        this.enemySprite.anims.timeScale = vis.idleTimeScale;
+        this.enemySprite.visual = vis;
+        this.physics.add.collider(this.enemySprite, this.groundGroup);
     }
     get camShotRunning() {
         return this.cameraSystem ? this.cameraSystem.camShotRunning : false;
@@ -386,7 +403,8 @@ export default class GameScene extends Phaser.Scene {
             this.scene.start('EndScene', { status: 'win', level: this.levelNumber });
             return false;
         }
-        gameState.setEnemy(this.enemyList[this.enemyIndex]);
+        const nextEnemy = this.enemyList[this.enemyIndex + 1];
+        gameState.setEnemy(this.enemyList[this.enemyIndex], nextEnemy?.element ?? null);
 
         this.physics.world.setBounds(960 * index, 0, 2880, 540);
         this.cameraSystem.setBounds(960 * index, 0, 2880, 540);
@@ -414,11 +432,8 @@ export default class GameScene extends Phaser.Scene {
         }
         this.hero.setDepth(10);
 
-        this.enemySprite = this.physics.add.sprite(960 * (2 + index), 216, 'creeper');
-        this.enemySprite.play('creeper-idle');
-        this.enemySprite.setScale(2);
-        this.physics.add.collider(this.enemySprite, this.groundGroup);
-        this.enemySprite.setDepth(3);
+        this.variantFx?.cleanup();
+        this.spawnEnemySprite(960 * (2 + index));
 
         this.hasActiveBurn = false;
         this.hasActivePoison = false;

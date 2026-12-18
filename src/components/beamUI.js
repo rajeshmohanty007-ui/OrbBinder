@@ -119,18 +119,23 @@ export default class BeamUI {
         this.refreshParticleBtn.setDisplaySize(48, 48);
         this.refreshParticleBtn.on('pointerdown', () => this.rerollShop('particle'));
 
-        this.rerollCostText = this.scene.add.text(18, 104, String(balance.rerollCost), {
-            fontSize: '13px',
-            fontFamily: 'Arial',
-            fontStyle: 'bold',
-            color: '#ffd700',
-            backgroundColor: '#000000aa',
-            padding: { x: 3, y: 1 }
-        }).setOrigin(0.5, 0);
-        this.rerollCoinIcon = this.scene.add.image(34, 112, 'pauseCoin', 1);
-        this.rerollCoinIcon.setScale(0.45);
+        // Step 6: Clear cost chip near reroll buttons
+        this.rerollChipBg = this.scene.add.graphics();
+        this.rerollChipBg.fillStyle(0x111829, 0.95);
+        this.rerollChipBg.fillRoundedRect(2, 102, 44, 28, 4);
+        this.rerollChipBg.lineStyle(1, hexToInt(colors.panelEdge), 0.65);
+        this.rerollChipBg.strokeRoundedRect(2, 102, 44, 28, 4);
 
-        this.refreshBtn.add([this.refreshCoreBtn, this.refreshParticleBtn, this.rerollCostText, this.rerollCoinIcon]);
+        this.rerollCoinIcon = this.scene.add.image(14, 116, 'pauseCoin', 1).setOrigin(0.5);
+        this.rerollCoinIcon.setDisplaySize(16, 16);
+
+        this.rerollCostText = this.scene.add.text(31, 116, String(balance.rerollCost), {
+            ...textStyles.SMALL,
+            fontStyle: 'bold',
+            color: colors.highlight
+        }).setOrigin(0.5);
+
+        this.refreshBtn.add([this.refreshCoreBtn, this.refreshParticleBtn, this.rerollChipBg, this.rerollCoinIcon, this.rerollCostText]);
         this.updateRefreshButtons();
 
         // Adding UI elements
@@ -346,7 +351,7 @@ export default class BeamUI {
     rerollShop(row = 'all') {
         if (this.beamAnimationRunning || this.menuEnabled === false) return;
         if (gameState.rerollsUsed >= balance.maxRerollsPerTurn) {
-            this.textBubbleVfx.showText('Max re-rolls reached', 360, 335, 1000, 'Arial', '16px', '#000', '#ff4444');
+            this.textBubbleVfx.showText('Max re-rolls reached', 360, 335, 1000, textStyles.LABEL.fontFamily, '16px', colors.panelFill, colors.danger);
             return;
         }
         const cost = this.getEffectiveRerollCost();
@@ -422,20 +427,22 @@ export default class BeamUI {
         });
 
         if (this.rerollCostText && this.rerollCoinIcon) {
+            this.rerollCostText.setText(String(cost));
+            this.rerollCoinIcon.setVisible(true);
             if (cost === 0) {
-                this.rerollCostText.setText('FREE');
-                this.rerollCostText.setColor('#66ff99');
-                this.rerollCostText.setX(24);
-                this.rerollCoinIcon.setVisible(false);
+                this.rerollCostText.setColor(colors.success);
             } else {
-                this.rerollCostText.setText(String(cost));
-                this.rerollCostText.setColor(this.coinCount >= cost ? '#ffd700' : '#ff5555');
-                this.rerollCostText.setX(18);
-                this.rerollCoinIcon.setVisible(true);
+                this.rerollCostText.setColor(this.coinCount >= cost ? colors.highlight : colors.danger);
             }
-            const labelAlpha = canReroll ? 1 : 0.4;
-            this.rerollCostText.setAlpha(labelAlpha);
-            this.rerollCoinIcon.setAlpha(labelAlpha);
+            const chipAlpha = canReroll ? 1 : 0.4;
+            this.rerollCostText.setAlpha(chipAlpha);
+            this.rerollCoinIcon.setAlpha(chipAlpha);
+            this.rerollChipBg?.setAlpha(chipAlpha);
+            if (canReroll) {
+                this.rerollCoinIcon.clearTint?.();
+            } else {
+                this.rerollCoinIcon.setTint?.(0x777777);
+            }
         }
     }
 

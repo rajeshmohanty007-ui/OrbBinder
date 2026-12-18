@@ -2,20 +2,20 @@
     {
         "name": "Zephyr Scout",
         "variant": "striker",
-        "health": 260,
-        "shield": 175,
+        "health": 360,
+        "shield": 235,
         "element": "wind",
-        "attack": 18,
+        "attack": 25,
         "absorption": 0.6,
         "reward": 22
     },
     {
         "name": "Gale Warden",
         "variant": "tank",
-        "health": 335,
-        "shield": 225,
+        "health": 370,
+        "shield": 245,
         "element": "wind",
-        "attack": 21,
+        "attack": 31,
         "absorption": 0.6,
         "reward": 22
     }

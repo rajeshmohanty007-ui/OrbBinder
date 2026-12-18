@@ -2,10 +2,10 @@
     {
         "name": "Mud Creeper",
         "variant": "grunt",
-        "health": 280,
-        "shield": 185,
+        "health": 285,
+        "shield": 180,
         "element": "earth",
-        "attack": 15,
+        "attack": 19,
         "absorption": 0.52,
         "reward": 14
     },
@@ -13,9 +13,9 @@
         "name": "River Stalker",
         "variant": "tank",
         "health": 275,
-        "shield": 185,
+        "shield": 180,
         "element": "water",
-        "attack": 17,
+        "attack": 21,
         "absorption": 0.52,
         "reward": 14
     }

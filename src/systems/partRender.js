@@ -17,47 +17,72 @@ export function rollCoreNames(
     specialTurn = null,
     isFirstDraw = false
 ) {
+    const groupByElement = (pool) => {
+        const groups = {};
+        for (const name of pool) {
+            const el = coreDb[name]?.element;
+            if (!el) continue;
+            if (!groups[el]) groups[el] = [];
+            groups[el].push(name);
+        }
+        return groups;
+    };
+
     if (isFirstDraw && specialTurn?.type === "surge") {
         const nonECores = cores.filter(name => coreDb[name]?.element !== specialTurn.element);
-        let picked = [];
-        for (let attempt = 0; attempt < 500; attempt++) {
-            picked = [];
-            for (let j = 0; j < 4; j++) {
-                picked.push(nonECores[Math.floor(Math.random() * nonECores.length)]);
-            }
-            const distinctElements = new Set(picked.map(name => coreDb[name]?.element).filter(Boolean));
-            if (distinctElements.size >= 3) {
-                return picked;
+        const byEl = groupByElement(nonECores);
+        const picked = [];
+        for (const el of shuffleArray(Object.keys(byEl))) {
+            const candidates = shuffleArray(byEl[el]);
+            if (candidates.length > 0 && picked.length < 4) {
+                picked.push(candidates[0]);
             }
         }
-        return picked;
+        const pickedSet = new Set(picked);
+        for (const name of shuffleArray(nonECores)) {
+            if (picked.length >= 4) break;
+            if (!pickedSet.has(name)) {
+                picked.push(name);
+                pickedSet.add(name);
+            }
+        }
+        return shuffleArray(picked);
     }
 
     if (isFirstDraw && specialTurn?.type === "ward") {
         const eCores = cores.filter(name => coreDb[name]?.element === specialTurn.element);
         const nonECores = cores.filter(name => coreDb[name]?.element !== specialTurn.element);
-        const pickedE = [];
-        for (let j = 0; j < 3; j++) {
-            pickedE.push(eCores[Math.floor(Math.random() * eCores.length)]);
+        const picked = shuffleArray(eCores).slice(0, 3);
+        const pickedSet = new Set(picked);
+        for (const name of shuffleArray(nonECores)) {
+            if (picked.length >= 4) break;
+            if (!pickedSet.has(name)) {
+                picked.push(name);
+                pickedSet.add(name);
+            }
         }
-        const oneNonE = nonECores[Math.floor(Math.random() * nonECores.length)];
-        return shuffleArray([...pickedE, oneNonE]);
+        return shuffleArray(picked);
     }
 
-    let picked = [];
-    const maxAttempts = 500;
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        picked = [];
-        for (let j = 0; j < 4; j++) {
-            const n = Math.floor(Math.random() * cores.length);
-            picked.push(cores[n]);
-        }
-        const distinctElements = new Set(picked.map(name => coreDb[name]?.element).filter(Boolean));
-        if (distinctElements.size >= minDistinct) {
-            return picked;
+    const byEl = groupByElement(cores);
+    const chosenElements = shuffleArray(Object.keys(byEl)).slice(0, minDistinct);
+    const picked = [];
+    const pickedSet = new Set();
+    for (const el of chosenElements) {
+        const candidate = shuffleArray(byEl[el])[0];
+        if (candidate && !pickedSet.has(candidate)) {
+            picked.push(candidate);
+            pickedSet.add(candidate);
         }
     }
-    return picked;
+    for (const name of shuffleArray(cores)) {
+        if (picked.length >= 4) break;
+        if (!pickedSet.has(name)) {
+            picked.push(name);
+            pickedSet.add(name);
+        }
+    }
+    return shuffleArray(picked);
 }
 
 export default class PartRender {
@@ -71,8 +96,22 @@ export default class PartRender {
         return special.type === "surge" ? 0xffe066 : 0x7766bb;
     }
 
+    bindPartSelectHandler(type, name, el) {
+        el.removeAllListeners('pointerdown');
+        el.on('pointerdown', () => {
+            if (type === 'core') {
+                this.scene.selectionSystem.selectCore(name, el);
+            } else if (type === 'particle') {
+                this.scene.selectionSystem.selectParticle(name, el);
+            } else if (type === 'ring') {
+                this.scene.selectionSystem.selectRing(name, el);
+            }
+        });
+    }
+
     refreshCore(part, isFirstDraw = false) {
         const l = 960;
+        this.scene.coreShopGen = (this.scene.coreShopGen ?? 0) + 1;
         this.scene.coreContainer.removeAll(true);
         const picked = rollCoreNames(
             part,
@@ -98,19 +137,18 @@ export default class PartRender {
             if (elData.cost >= 10) {
                 this.scene.textBubbleVfx.Breathe(el);
             }
-            el.on('pointerdown', () => {
-                this.scene.selectionSystem.selectCore(name, el);
-            });
+            this.bindPartSelectHandler('core', name, el);
             this.scene.coreContainer.add(el);
         }
     }
 
     refreshParticle(part) {
         const l = 960;
+        this.scene.particleShopGen = (this.scene.particleShopGen ?? 0) + 1;
         this.scene.particleContainer.removeAll(true);
-        for (let j = 0; j < 4; j++) {
-            const n = Math.floor(Math.random() * part.length);
-            const name = part[n];
+        const picked = shuffleArray(part).slice(0, 4);
+        for (let j = 0; j < picked.length; j++) {
+            const name = picked[j];
             const elData = this.scene.data.particle[name];
             const el = this.scene.add.image(j * l * 0.05, 0, 'beamSheet', name);
             el.setOrigin(0, 0);
@@ -123,24 +161,21 @@ export default class PartRender {
                 el.setTint(baseTint);
             }
 
-            el.on('pointerdown', () => {
-                this.scene.selectionSystem.selectParticle(name, el);
-            });
+            this.bindPartSelectHandler('particle', name, el);
             this.scene.particleContainer.add(el);
         }
     }
 
     refreshRing() {
         const l = 960;
+        this.scene.ringShopGen = (this.scene.ringShopGen ?? 0) + 1;
         this.scene.ringContainer.removeAll(true);
         for (let i = 0; i < 3; i++) {
             const el = this.scene.add.image(i * l * 0.05, 0, 'ringUI', i);
             el.setOrigin(0, 0);
             el.setDisplaySize(l * 0.05, l * 0.05);
             el.setInteractive({ useHandCursor: true });
-            el.on('pointerdown', () => {
-                this.scene.selectionSystem.selectRing(this.scene.rings[i], el);
-            });
+            this.bindPartSelectHandler('ring', this.scene.rings[i], el);
             this.scene.ringContainer.add(el);
         }
     }

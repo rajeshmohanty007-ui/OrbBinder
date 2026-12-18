@@ -2,20 +2,20 @@
     {
         "name": "Torrent Strider",
         "variant": "resistant",
-        "health": 245,
-        "shield": 170,
+        "health": 345,
+        "shield": 225,
         "element": "water",
-        "attack": 18,
+        "attack": 26,
         "absorption": 0.62,
         "reward": 24
     },
     {
         "name": "Cyclone Drake",
         "variant": "leech",
-        "health": 385,
-        "shield": 255,
+        "health": 405,
+        "shield": 265,
         "element": "wind",
-        "attack": 20,
+        "attack": 28,
         "absorption": 0.62,
         "reward": 24
     }

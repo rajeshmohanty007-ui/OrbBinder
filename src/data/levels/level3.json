@@ -2,20 +2,20 @@
     {
         "name": "Tide Lurker",
         "variant": "striker",
-        "health": 280,
-        "shield": 195,
+        "health": 320,
+        "shield": 205,
         "element": "water",
-        "attack": 14,
+        "attack": 20,
         "absorption": 0.54,
         "reward": 16
     },
     {
         "name": "Deep Siren",
         "variant": "grunt",
-        "health": 355,
-        "shield": 235,
+        "health": 365,
+        "shield": 230,
         "element": "water",
-        "attack": 16,
+        "attack": 24,
         "absorption": 0.54,
         "reward": 16
     }

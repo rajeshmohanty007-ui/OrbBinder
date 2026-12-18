@@ -28,7 +28,7 @@ export const addOrRefresh = (state, effect, { charged = false, forceRefresh = fa
                 existing.duration = duration;
             } else {
                 existing.value = Math.max(existing.value ?? 0, scaledEffect.value ?? 0);
-                existing.duration = charged ? Math.max(existing.duration ?? 0, duration) : duration;
+                existing.duration = Math.max(existing.duration ?? 0, duration);
             }
         } else {
             state.status.push({ ...scaledEffect, duration });
@@ -92,21 +92,21 @@ const DotEffects = {
 export async function updateStatus(strikerStatus, enemyStatus, beam, options = {}) {
     const core1 = beam?.core ? db.core[beam.core] : null;
     const particle1 = beam?.particle ? db.particle[beam.particle] : null;
+    const filter = typeof options.filter === "function" ? options.filter : null;
 
-    core1?.effect?.forEach(effect => {
-        if (effect.for === "hero") {
-            addOrRefresh(strikerStatus, effect, options);
-        } else {
-            addOrRefresh(enemyStatus, effect, options);
-        }
-    });
-    particle1?.effect?.forEach(effect => {
-        if (effect.for === "hero") {
-            addOrRefresh(strikerStatus, effect, options);
-        } else {
-            addOrRefresh(enemyStatus, effect, options);
-        }
-    });
+    const applyList = (effects) => {
+        effects?.forEach(effect => {
+            if (filter && !filter(effect)) return;
+            if (effect.for === "hero") {
+                addOrRefresh(strikerStatus, effect, options);
+            } else {
+                addOrRefresh(enemyStatus, effect, options);
+            }
+        });
+    };
+
+    applyList(core1?.effect);
+    applyList(particle1?.effect);
 }
 
 async function runEffectsMap(statusOwner, effectsMap, feed) {
@@ -123,13 +123,13 @@ async function runEffectsMap(statusOwner, effectsMap, feed) {
 }
 
 export async function applyImmediateEffects(strikerStatus, enemyStatus, heroFeed, enemyFeed) {
-    await runEffectsMap(strikerStatus, ImmediateEffects, heroFeed);
-    await runEffectsMap(enemyStatus, ImmediateEffects, enemyFeed);
+    if (strikerStatus) await runEffectsMap(strikerStatus, ImmediateEffects, heroFeed);
+    if (enemyStatus) await runEffectsMap(enemyStatus, ImmediateEffects, enemyFeed);
 }
 
 export async function tickDotEffects(strikerStatus, enemyStatus, heroFeed, enemyFeed) {
-    await runEffectsMap(strikerStatus, DotEffects, heroFeed);
-    await runEffectsMap(enemyStatus, DotEffects, enemyFeed);
+    if (strikerStatus) await runEffectsMap(strikerStatus, DotEffects, heroFeed);
+    if (enemyStatus) await runEffectsMap(enemyStatus, DotEffects, enemyFeed);
 }
 
 export async function applyStatus(strikerStatus, enemyStatus, heroFeed, enemyFeed) {

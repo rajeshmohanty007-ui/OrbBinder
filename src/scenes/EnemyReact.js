@@ -4,6 +4,7 @@ import { gameState } from "../data/gameState";
 import balance from "../data/balance.json";
 import visuals from "../data/visuals.json";
 import { executeEnemyTurnLogic } from "../data/logics/damageCalculator";
+import { tickDotDamageSync } from "../data/logics/status";
 import { getEnemyVisual } from "../utils/enemyVisual";
 
 export default class EnemyReact {
@@ -27,6 +28,26 @@ export default class EnemyReact {
                 gameState.enemy?.variantConfig?.cycle && (nextTurnK % 3 === 0) && gameState.enemy?.charging
             );
             const uiScene = this.scene.scene.get('uiScene');
+
+            const enemyDotTicks = tickDotDamageSync(gameState.enemy);
+            if (enemyDotTicks.length > 0) {
+                if (uiScene?.sys?.isActive() && uiScene.enemyFeed) {
+                    for (const tick of enemyDotTicks) {
+                        const label = tick.type === "burn" ? "Burn" : "Poison";
+                        uiScene.enemyFeed.AddDamage(`${label} - ${tick.damage}`);
+                    }
+                }
+                gameState.emit('enemy-updated', gameState.enemy);
+                await delay(400);
+                if (!enemy.active || !this.scene?.sys?.isActive() || gameState.player.health <= 0 || uiScene?.isGameEnding) {
+                    return;
+                }
+            }
+
+            if ((gameState.enemy?.health ?? 0) <= 0) {
+                uiScene?.beamUI?.handleEnemyDefeated();
+                return;
+            }
 
             if (isStrikerChargeTurn) {
                 enemy.setTint(0xff6600);
@@ -103,7 +124,8 @@ export default class EnemyReact {
             const result = executeEnemyTurnLogic({
                 player: gameState.player,
                 enemy: gameState.enemy,
-                turnInFight: gameState.turnInFight
+                turnInFight: gameState.turnInFight,
+                skipEnemyDot: true
             });
             const shieldGain = (gameState.enemy?.shield ?? 0) - shieldBefore;
 
@@ -120,6 +142,7 @@ export default class EnemyReact {
                     stance: result.stance,
                     leechHeal: result.leechHeal,
                     regen: result.regen,
+                    chargeShieldGain: result.chargeShieldGain,
                     attack: result.attack,
                     enrage: result.enrage,
                     attackDown: result.attackDown,
@@ -128,6 +151,10 @@ export default class EnemyReact {
                     hpDmg: result.hpDmg,
                     appliedStatus: result.appliedPlayerStatus?.type ?? "none"
                 }]);
+            }
+
+            if (result.chargeShieldGain > 0 && uiScene?.sys?.isActive() && uiScene.enemyFeed) {
+                uiScene.enemyFeed.AddHealing(`+${result.chargeShieldGain} SP`);
             }
 
             if (uiScene?.sys?.isActive() && uiScene.heroFeed) {

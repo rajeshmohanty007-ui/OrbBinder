@@ -2,20 +2,20 @@
     {
         "name": "Cinder Crawler",
         "variant": "leech",
-        "health": 295,
-        "shield": 195,
+        "health": 325,
+        "shield": 210,
         "element": "fire",
-        "attack": 19,
+        "attack": 23,
         "absorption": 0.56,
         "reward": 18
     },
     {
         "name": "Magma Brute",
         "variant": "grunt",
-        "health": 360,
+        "health": 370,
         "shield": 235,
         "element": "fire",
-        "attack": 22,
+        "attack": 25,
         "absorption": 0.56,
         "reward": 18
     }

@@ -2,20 +2,20 @@
     {
         "name": "Ash Spitter",
         "variant": "tank",
-        "health": 240,
-        "shield": 160,
+        "health": 290,
+        "shield": 190,
         "element": "fire",
-        "attack": 17,
+        "attack": 24,
         "absorption": 0.58,
         "reward": 20
     },
     {
         "name": "Stoneheart Golem",
         "variant": "resistant",
-        "health": 350,
+        "health": 360,
         "shield": 235,
         "element": "earth",
-        "attack": 20,
+        "attack": 25,
         "absorption": 0.58,
         "reward": 20
     }

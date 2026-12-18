@@ -7,6 +7,7 @@ import ParallaxBackground from "../systems/ParallaxBackground";
 import { delay } from "../utils/delay";
 import { registerBeamAnimations } from "../Animations/BeamAnimation";
 import { getBeamConfig } from "../data/beamMapping";
+import db from "../data/db.json";
 import { gameState } from "../data/gameState";
 import { validateLevelElements } from "../data/levelLoader";
 import { ENEMY_ELEMENTS, getEnemyVisual } from "../utils/enemyVisual";
@@ -33,6 +34,7 @@ export default class GameScene extends Phaser.Scene {
     async beamFire(beam) {
         const currentBeam = beam || this.scene.get('uiScene')?.beamUI?.beam;
         const coreName = currentBeam?.core;
+        const particleName = currentBeam?.particle;
         const { textures, anims } = getBeamConfig(coreName);
 
         if (this.hero?.active) {
@@ -51,7 +53,7 @@ export default class GameScene extends Phaser.Scene {
         this.beamContainer.add(beamS);
 
         await delay(700);
-        if (!this.beamContainer || !this.beamContainer.scene || !beamS.active) return;
+        if (!this.beamContainer || !this.beamContainer.scene || !beamS.active || !this.sys?.isActive()) return;
 
         if (this.hero?.active) {
             this.hero.setFlipX(false);
@@ -73,15 +75,18 @@ export default class GameScene extends Phaser.Scene {
         beamE.play(anims.end);
         this.beamContainer.add(beamE);
 
-        await delay(500);
-        if (!this.sys?.isActive()) return;
-        const appliesBurn = coreName === 'pyro' || coreName === 'magma' || !coreName;
-        const appliesPoison = coreName === 'litho';
+        const effects = [
+            ...(coreName ? db.core?.[coreName]?.effect || [] : []),
+            ...(particleName ? db.particle?.[particleName]?.effect || [] : [])
+        ];
+        const appliesBurn = effects.some(e => e.type === 'burn' && e.for !== 'hero');
+        const appliesPoison = effects.some(e => e.type === 'poison' && e.for !== 'hero');
 
         if (appliesBurn && this.enemySprite?.active) {
             this.hasActiveBurn = true;
             this.particles.startBurn(this.enemySprite);
-        } else if (appliesPoison && this.enemySprite?.active) {
+        }
+        if (appliesPoison && this.enemySprite?.active) {
             this.hasActivePoison = true;
             this.particles.startPoison(this.enemySprite);
         }

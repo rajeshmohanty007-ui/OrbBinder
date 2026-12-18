@@ -86,7 +86,15 @@ export default class Shop {
 
         this.name.setText(name);
         this.name.setColor(elementColor[currentElement.element] || "#ffffffff");
-        this.damageValue.setText(currentElement.damage);
+        if (type === 'particle') {
+            this.damageLabel.setText('Core Dmg');
+            this.damageValue.setText(`+${currentElement.damage}%`);
+            this.damageValue.setX(210);
+        } else {
+            this.damageLabel.setText('Damage');
+            this.damageValue.setText(currentElement.damage);
+            this.damageValue.setX(200);
+        }
         this.costText.setText(currentElement.cost);
         const effectsSummary = this.formatEffects(currentElement.effect);
         this.effectText.setText(effectsSummary);
@@ -122,17 +130,76 @@ export default class Shop {
             this.scene.textBubbleVfx.showText(`-${cost}`, 658 + 132, 358 + 96, 1000, "Fantasy", "32px", null, "#ef2828ff");
             this.scene.textBubbleVfx.BreatheStop(el);
             el.clearTint?.();
+            el.setData('slotType', type);
+            el.setData('slotName', name);
+            el.setData('shopGen', this.scene.getRowGen(type));
+            el.setData('shopX', el.x);
+            el.setData('shopY', el.y);
+            el.setData('shopScaleX', el.scaleX);
+            el.setData('shopScaleY', el.scaleY);
+
             containerHelper[type].remove(el);
             el.setPosition(posHelper[type][0], posHelper[type][1]);
             el.setScale(0.9);
+            el.setInteractive({ useHandCursor: true });
+            el.removeAllListeners('pointerdown');
+            el.on('pointerdown', () => this.refundItem(el));
+
             this.scene.midContainer.add(el);
             this.scene.beam[type] = name;
+            this.scene.updateBeamPreview?.();
             this.scene.events.emit(`${type}_selected`, this.scene.coinCount);
         }
         this.selectedItem = null;
         this.hideShop();
         this.scene.selectionSystem.clearSelection();
 
+    }
+    refundItem(el) {
+        if (!el || this.scene.beamAnimationRunning || this.scene.menuEnabled === false) return;
+        const type = el.getData('slotType');
+        const name = el.getData('slotName');
+        if (!type || !name || this.scene.beam[type] !== name) return;
+
+        const containerHelper = {
+            core: this.scene.coreContainer,
+            particle: this.scene.particleContainer,
+            ring: this.scene.ringContainer
+        };
+
+        const cost = this.scene.coinMap?.[name] ?? 0;
+        if (cost > 0) {
+            this.scene.coinCount += cost;
+            this.scene.scene.coinText?.setText(this.scene.coinCount);
+            this.scene.textBubbleVfx.showText(`+${cost}`, 96 + el.x, 351 + el.y, 800, "Arial", "20px", "#000", "#66ff99");
+        }
+
+        this.scene.beam[type] = null;
+        this.scene.midContainer.remove(el);
+        el.removeAllListeners('pointerdown');
+
+        const targetContainer = containerHelper[type];
+        if (el.getData('shopGen') === this.scene.getRowGen(type) && targetContainer?.scene) {
+            el.setPosition(el.getData('shopX'), el.getData('shopY'));
+            el.setScale(el.getData('shopScaleX') ?? 1, el.getData('shopScaleY') ?? 1);
+            const baseTint = el.getData('baseTint');
+            if (baseTint !== null && baseTint !== undefined) {
+                el.setTint(baseTint);
+            } else {
+                el.clearTint?.();
+            }
+            if (type === 'core' && (this.scene.data.core[name]?.cost ?? 0) >= 10) {
+                this.scene.textBubbleVfx.Breathe(el);
+            }
+            this.scene.partRender.bindPartSelectHandler(type, name, el);
+            targetContainer.add(el);
+        } else {
+            el.destroy();
+        }
+
+        this.scene.updateBeamPreview?.();
+        this.scene.updateRefreshButtons?.();
+        this.scene.updateChargeButton?.();
     }
     formatEffects(effects) {
         if (!Array.isArray(effects) || effects.length === 0) return '';

@@ -2,20 +2,20 @@
     {
         "name": "Creeper",
         "variant": "grunt",
-        "health": 330,
-        "shield": 215,
+        "health": 250,
+        "shield": 155,
         "element": "earth",
-        "attack": 9,
+        "attack": 15,
         "absorption": 0.5,
         "reward": 12
     },
     {
         "name": "Creeper",
         "variant": "grunt",
-        "health": 405,
-        "shield": 270,
+        "health": 295,
+        "shield": 185,
         "element": "earth",
-        "attack": 9,
+        "attack": 17,
         "absorption": 0.5,
         "reward": 12
     }

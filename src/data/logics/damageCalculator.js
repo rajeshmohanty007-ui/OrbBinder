@@ -263,9 +263,44 @@ function triggerLastStanceIfNeeded(player) {
 }
 
 /**
- * Execute full enemy turn order (section 8) plus elemental status attacks and player DOT ticks.
+ * Execute full enemy turn order:
+ * 0. Enemy burn/poison DOT ticks before enemy acts (unless handled pre-animation via skipEnemyDot)
+ * 1. turnK += 1
+ * 2. Variant cycle (striker): phase 1 normal, phase 2 skip + charging (+ min charge shield), phase 0 heavy/weak/normal
+ * 3. Direct damage + elemental hit-count status application + Last Stance check
+ * 4. Leech heal & Tank shield regen
+ * 5. Decrement attack_up / weaken (hero) and attack_down (enemy)
+ * 6. Player burn/poison DOT ticks (straight to HP; clamped if Last Stance triggered this turn)
+ * 7. Decrement stanceCounter, clear chargeTurn
  */
-export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1 }) {
+export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnemyDot = false }) {
+    const enemyDotTicks = skipEnemyDot ? [] : tickDotDamageSync(enemy);
+    if ((enemy.health ?? 0) <= 0) {
+        return {
+            variant: enemy.variant || "grunt",
+            phase: "none",
+            heavyWeak: "none",
+            attacking: false,
+            enemyDiedFromDot: true,
+            enemyDotTicks,
+            chargeShieldGain: 0,
+            chargeTurn: Boolean(player.chargeTurn),
+            stance: (player.stanceCounter ?? 0) > 0,
+            triggeredLastStance: false,
+            leechHeal: 0,
+            regen: 0,
+            appliedPlayerStatus: null,
+            playerDotTicks: [],
+            attack: enemy.attack ?? 0,
+            enrage: 1,
+            attackDown: false,
+            absorbFraction: balance.shieldAbsorption.lowerLimit,
+            dmg: 0,
+            shDmg: 0,
+            hpDmg: 0
+        };
+    }
+
     enemy.turnK = (enemy.turnK ?? 0) + 1;
     const variantCfg = enemy.variantConfig ?? balance.variants?.[enemy.variant || "grunt"] ?? {};
 
@@ -273,6 +308,7 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1 }) {
     let phaseMult = 1;
     const phase = variantCfg.cycle ? enemy.turnK % 3 : "normal";
     let heavyWeak = "none";
+    let chargeShieldGain = 0;
 
     if (variantCfg.cycle) {
         if (phase === 1) {
@@ -282,6 +318,14 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1 }) {
             attacking = false;
             enemy.charging = true;
             heavyWeak = "charging";
+            const minChargeShield = Math.round(
+                (enemy.maxShield ?? 0) * (balance.enemy.strikerChargeShieldPct ?? 0.25)
+            );
+            const curShield = enemy.shield ?? 0;
+            if (curShield < minChargeShield) {
+                chargeShieldGain = minChargeShield - curShield;
+                enemy.shield = minChargeShield;
+            }
         } else if (enemy.charging) {
             attacking = true;
             phaseMult = balance.enemy.heavyMult;
@@ -357,7 +401,9 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1 }) {
     decrementAttackStatuses(player, enemy, { skipPlayerWeaken: appliedWeakenThisTurn });
 
     const playerDotTicks = tickDotDamageSync(player);
-    if (playerDotTicks.length > 0 && triggerLastStanceIfNeeded(player)) {
+    if (triggeredLastStance) {
+        player.health = Math.max(1, player.health);
+    } else if (playerDotTicks.length > 0 && triggerLastStanceIfNeeded(player)) {
         triggeredLastStance = true;
     }
 
@@ -371,6 +417,9 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1 }) {
         phase,
         heavyWeak,
         attacking,
+        enemyDiedFromDot: false,
+        enemyDotTicks,
+        chargeShieldGain,
         chargeTurn: hadChargeTurn,
         stance: hadStance,
         triggeredLastStance,

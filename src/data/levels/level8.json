@@ -2,8 +2,8 @@
     {
         "name": "Obsidian Behemoth",
         "variant": "tank",
-        "health": 305,
-        "shield": 205,
+        "health": 345,
+        "shield": 230,
         "element": "earth",
         "attack": 29,
         "absorption": 0.64,
@@ -12,10 +12,10 @@
     {
         "name": "Infernal Colossus",
         "variant": "striker",
-        "health": 325,
-        "shield": 220,
+        "health": 370,
+        "shield": 245,
         "element": "fire",
-        "attack": 32,
+        "attack": 27,
         "absorption": 0.64,
         "reward": 26
     }

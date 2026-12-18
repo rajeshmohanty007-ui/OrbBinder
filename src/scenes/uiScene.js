@@ -3,14 +3,13 @@ import Healthbar from "../components/Healthbar";
 import SPbar from "../components/Sheildbar";
 import InputManager from "../controls/InputManager";
 import counter from "../components/counter";
-import { delay } from "../utils/delay";
 import StatusSystem from "../utils/statusManager";
 import FeedText from "../vfx/feedText";
 import { gameState } from "../data/gameState";
 import BeamUI from "../components/beamUI";
 import balance from "../data/balance.json";
 import visuals from "../data/visuals.json";
-import { rollSpecialTurn } from "../data/logics/damageCalculator";
+import { rollSpecialTurn, getBeamLegacyMultiplier } from "../data/logics/damageCalculator";
 
 const ELEMENT_COLORS = {
     fire: { hex: visuals.elementColors.fire, int: parseInt(visuals.elementColors.fire.slice(1), 16), short: "F" },
@@ -125,7 +124,7 @@ export default class uiScene extends Phaser.Scene {
             });
         }
 
-        this.enemyTelegraphText = this.add.text(672, 188, "⚠ HEAVY ATTACK INCOMING", {
+        this.enemyTelegraphText = this.add.text(672, 188, "[!] HEAVY ATTACK INCOMING", {
             fontSize: '12px',
             fontFamily: 'Arial',
             fontStyle: 'bold',
@@ -200,6 +199,10 @@ export default class uiScene extends Phaser.Scene {
         // Elemental Legacy vertical meter
         this.updateLegacyMeter();
 
+        if (this.beamUI) {
+            this.beamUI.updateBeamPreview?.();
+        }
+
         // Enemy heavy attack telegraph
         if (this.enemyTelegraphText?.scene) {
             this.enemyTelegraphText.setVisible(Boolean(gameState.enemy?.charging));
@@ -226,6 +229,18 @@ export default class uiScene extends Phaser.Scene {
         const maxBarH = 78;
         const barBottomY = 116;
 
+        this.legacyTooltip = this.add.text(12, 345, '', {
+            fontSize: '11px',
+            fontFamily: 'Arial',
+            color: '#ffffff',
+            backgroundColor: '#000000ee',
+            padding: { x: 6, y: 4 }
+        }).setOrigin(0, 1);
+        this.legacyTooltip.setDepth(40);
+        this.legacyTooltip.setVisible(false);
+
+        const capWord = (w) => (w ? w[0].toUpperCase() + w.slice(1) : '');
+
         elements.forEach((el, idx) => {
             const elMeta = ELEMENT_COLORS[el] || { hex: "#ffffff", int: 0xffffff, short: el[0].toUpperCase() };
             const cx = 13 + idx * 16;
@@ -248,7 +263,29 @@ export default class uiScene extends Phaser.Scene {
                 color: elMeta.hex
             }).setOrigin(0.5, 0);
 
-            this.legacyContainer.add([track, fill, countText, labelText]);
+            const barZone = this.add.zone(cx, 74, 16, 120).setInteractive({ useHandCursor: true });
+            barZone.on('pointerover', () => {
+                if (!this.legacyTooltip) return;
+                const n = gameState.legacy?.[el] ?? 0;
+                const enemyEl = gameState.enemy?.element;
+                const mult = getBeamLegacyMultiplier(el, enemyEl, gameState.legacy);
+                const isCountered = Boolean(
+                    n > 0 && enemyEl && balance.elementMatrix?.[enemyEl]?.[el] === 1.5
+                );
+                const multStr = Number(mult.toFixed(2));
+                const suffix = isCountered ? ` (Countered by ${capWord(enemyEl)})` : '';
+                this.legacyTooltip.setText(
+                    `${capWord(el)} Legacy (${n}): x${multStr}${suffix}\nCharged beams do not change Legacy.`
+                );
+                this.legacyTooltip.setVisible(true);
+            });
+            barZone.on('pointerout', () => {
+                if (this.legacyTooltip) {
+                    this.legacyTooltip.setVisible(false);
+                }
+            });
+
+            this.legacyContainer.add([track, fill, countText, labelText, barZone]);
             this.legacyBars[el] = { fill, countText, maxBarH };
         });
     };
@@ -332,8 +369,7 @@ export default class uiScene extends Phaser.Scene {
         this.isGameEnding = false;
         this.controls = new InputManager(this);
 
-        this.onEnemyUpdated = async (enemy) => {
-            await delay(900);
+        this.onEnemyUpdated = (enemy) => {
             if (!this.sys?.isActive()) return;
             if (this.EhpBar) this.EhpBar.setHP(enemy.health, 1000);
             if (this.EspBar) this.EspBar.setSP(enemy.shield, 1000);
@@ -401,6 +437,10 @@ export default class uiScene extends Phaser.Scene {
                 this.legacyContainer.destroy(true);
                 this.legacyContainer = null;
                 this.legacyBars = null;
+            }
+            if (this.legacyTooltip) {
+                this.legacyTooltip.destroy();
+                this.legacyTooltip = null;
             }
             gameState.off('enemy-updated', this.onEnemyUpdated);
             gameState.off('player-updated', this.onPlayerUpdated);

@@ -11,8 +11,9 @@ import PartRender from "../systems/partRender";
 import MessageSystem from "../utils/MessegeSystem";
 import TextBubbleVfx from "../vfx/TextBubbleVfx";
 import Timer from "./timer";
-import { makePanel } from "../ui/uiKit.js";
+import { makePanel, makeButton } from "../ui/uiKit.js";
 import { colors, hexToInt, textStyles } from "../ui/theme.js";
+import { getSetting } from "../ui/settings.js";
 
 export default class BeamUI {
     constructor(scene) {
@@ -165,20 +166,35 @@ export default class BeamUI {
         }).setOrigin(0, 0);
         this.beamPreviewText.setVisible(false);
 
-        this.fireBeamBtn = this.scene.add.text(96, 496, "Fire Beam", { fontSize: 18, color: '#ffffff', fontFamily: 'Arial', backgroundColor: '#ef6363ff', padding: { x: 10, y: 5 } });
-        this.fireBeamBtn.setInteractive({ useHandCursor: true });
-        this.fireBeamBtn.on('pointerdown', () => {
-            if (!this.beam.core) {
-                this.textBubbleVfx.showText('You cannot fire beam without core', this.fireBeamBtn.x, this.fireBeamBtn.y, 2000, 'Arial', "16px");
-                return;
+        this.fireBeamBtn = makeButton(this.scene, 168, 512, "Fire Beam", {
+            w: 144,
+            h: 44,
+            variant: "primary",
+            onClick: () => {
+                if (!this.beam.core) {
+                    this.textBubbleVfx.showText(
+                        "You cannot fire beam without core",
+                        this.fireBeamBtn.x,
+                        this.fireBeamBtn.y - 28,
+                        2000,
+                        textStyles.LABEL.fontFamily,
+                        "16px",
+                        colors.panelFill,
+                        colors.highlight
+                    );
+                    return;
+                }
+                this.timer.hide();
+                this.beamAnimation();
             }
-            this.timer.hide();
-            this.beamAnimation();
         });
 
-        this.chargeBtn = this.scene.add.text(220, 496, "CHARGE", { fontSize: 18, color: '#ffffff', fontFamily: 'Arial', backgroundColor: '#2d7ff9ff', padding: { x: 10, y: 5 } });
-        this.chargeBtn.setInteractive({ useHandCursor: true });
-        this.chargeBtn.on('pointerdown', () => this.triggerCharge());
+        this.chargeBtn = makeButton(this.scene, 296, 512, "CHARGE", {
+            w: 104,
+            h: 44,
+            variant: "secondary",
+            onClick: () => this.triggerCharge()
+        });
 
         // Add all sub-elements to master container for clean show/hide
         this.container.add([this.consolePanel, this.beamMakerContainer, this.beamPreviewText, this.refreshBtn, this.coreContainer, this.particleContainer, this.ringContainer, this.rowLabels, this.fireBeamBtn, this.chargeBtn]);
@@ -195,6 +211,7 @@ export default class BeamUI {
         if (!this.beamPreviewText) return;
         if (!this.beam.core) {
             this.beamPreviewText.setVisible(false);
+            this.updateFireBeamButtonState();
             return;
         }
         const preview = calculateBeamDamage({
@@ -212,6 +229,7 @@ export default class BeamUI {
         this.beamPreviewText.setText(`Est. DMG: ${preview.final}${resonanceTag}`);
         this.beamPreviewText.setColor(preview.resonance ? '#66ff99' : '#ffe066');
         this.beamPreviewText.setVisible(true);
+        this.updateFireBeamButtonState();
     }
 
     refundSlottedParts() {
@@ -335,31 +353,67 @@ export default class BeamUI {
         }
     }
 
+    updateFireBeamButtonState() {
+        if (!this.fireBeamBtn) return;
+        const canFire = !this.beamAnimationRunning && this.menuEnabled !== false;
+        const hasCore = Boolean(this.beam?.core);
+        this.fireBeamBtn.setEnabled(canFire);
+
+        if (this.firePulseTween) {
+            this.firePulseTween.stop();
+            this.firePulseTween = null;
+        }
+        this.fireBeamBtn.setScale(1);
+
+        if (canFire && hasCore && !getSetting("reduceFlashing")) {
+            this.firePulseTween = this.scene.tweens.add({
+                targets: this.fireBeamBtn,
+                scale: { from: 1, to: 1.04 },
+                duration: 650,
+                yoyo: true,
+                repeat: -1,
+                ease: "Sine.easeInOut"
+            });
+        }
+    }
+
     updateChargeButton() {
         if (!this.chargeBtn) return;
         const canCharge = !this.beamAnimationRunning
             && this.menuEnabled !== false
             && !gameState.player.charged
             && (gameState.player.stanceCounter ?? 0) <= 0;
+
+        if (this.chargeGlowTween) {
+            this.chargeGlowTween.stop();
+            this.chargeGlowTween = null;
+        }
+        this.chargeBtn.setScale(1);
+        this.chargeBtn.setEnabled(canCharge);
+
         if (canCharge) {
-            this.chargeBtn.setInteractive({ useHandCursor: true });
-            this.chargeBtn.setAlpha(1);
+            this.chargeBtn.labelText?.setColor("#8fe3ff");
+            this.chargeBtn.bg?.setTint(0x9edbff);
+            if (!getSetting("reduceFlashing")) {
+                this.chargeGlowTween = this.scene.tweens.add({
+                    targets: this.chargeBtn,
+                    scale: { from: 1, to: 1.03 },
+                    duration: 850,
+                    yoyo: true,
+                    repeat: -1,
+                    ease: "Sine.easeInOut"
+                });
+            }
         } else {
-            this.chargeBtn.disableInteractive();
-            this.chargeBtn.setAlpha(0.4);
+            this.chargeBtn.labelText?.setColor(colors.muted);
         }
     }
 
     setMenuOptionsMuted(muted) {
         if (this.fireBeamBtn) {
-            if (muted) {
-                this.fireBeamBtn.disableInteractive();
-                this.fireBeamBtn.setAlpha(0.4);
-            } else {
-                this.fireBeamBtn.setInteractive({ useHandCursor: true });
-                this.fireBeamBtn.setAlpha(1);
-            }
+            this.fireBeamBtn.setEnabled(!muted);
         }
+        this.updateFireBeamButtonState();
 
         this.parts?.forEach(container => {
             container?.list?.forEach(child => {

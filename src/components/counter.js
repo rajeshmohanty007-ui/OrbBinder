@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { textStyles } from "../ui/theme.js";
 
 export default class counter {
     constructor(scene, x, y, name, value) {
@@ -7,7 +8,7 @@ export default class counter {
         this.y = y;
         this.name = name;
         this.value = value;
-        this.textObject = scene.add.text(x, y, name + ": " + value);
+        this.textObject = scene.add.text(x, y, name + ": " + value, textStyles.SMALL);
         this.tween = null;
     }
 

@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { colors, hexToInt } from "../ui/theme.js";
 
 export default class SPbar {
     constructor(scene, x, y, width, height, maxSP) {
@@ -19,14 +20,14 @@ export default class SPbar {
         if (!this.graphics || !this.graphics.active) return;
         this.graphics.clear();
         // Background Color
-        this.graphics.fillStyle(0x2b2b2b);
+        this.graphics.fillStyle(0x0b101d, 0.95);
         this.graphics.fillRect(this.x, this.y, this.width, this.height);
         // Filling the Value
         const spWidth = (this.currentSP / this.maxSP) * this.width;
-        this.graphics.fillStyle(0x0000ff);
+        this.graphics.fillStyle(hexToInt(colors.water), 1);
         this.graphics.fillRect(this.x, this.y, spWidth, this.height);
         // Adding a Border
-        this.graphics.lineStyle(2, 0xffffff);
+        this.graphics.lineStyle(1.5, 0x7aa2d4, 0.8);
         this.graphics.strokeRect(this.x, this.y, this.width, this.height);
     }
 

@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { colors, hexToInt } from "../ui/theme.js";
 
 export default class Healthbar {
     constructor(scene, x, y, width, height, maxHP) {
@@ -19,14 +20,14 @@ export default class Healthbar {
         if (!this.graphics || !this.graphics.active) return;
         this.graphics.clear();
 
-        this.graphics.fillStyle(0xff0000);
+        this.graphics.fillStyle(0x1e1318, 0.95);
         this.graphics.fillRect(this.x, this.y, this.width, this.height);
 
         const hpWidth = (this.currentHP / this.maxHP) * this.width;
-        this.graphics.fillStyle(0x00ff00);
+        this.graphics.fillStyle(hexToInt(colors.success), 1);
         this.graphics.fillRect(this.x, this.y, hpWidth, this.height);
 
-        this.graphics.lineStyle(2, 0xffffff);
+        this.graphics.lineStyle(1.5, hexToInt(colors.panelEdge), 0.75);
         this.graphics.strokeRect(this.x, this.y, this.width, this.height);
     }
 

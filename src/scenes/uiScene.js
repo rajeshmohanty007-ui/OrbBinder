@@ -51,27 +51,30 @@ export default class uiScene extends Phaser.Scene {
         const waveCurrent = (gameScene?.enemyIndex ?? 0) + 1;
         const waveTotal = gameScene?.enemyList?.length ?? 1;
 
-        this.enemyWaveText = this.add.text(672, 38, `Enemy ${waveCurrent}/${waveTotal}`, {
-            fontSize: '12px',
-            fontFamily: 'Arial',
+        this.enemyHudFrame = this.add.graphics();
+        this.enemyHudFrame.fillStyle(hexToInt(colors.panelFill), 0.78);
+        this.enemyHudFrame.fillRoundedRect(664, 30, 286, 184, 6);
+        this.enemyHudFrame.lineStyle(1.5, hexToInt(colors.panelEdge), 0.45);
+        this.enemyHudFrame.strokeRoundedRect(664, 30, 286, 184, 6);
+        this.enemyHudFrame.setDepth(-1);
+
+        this.enemyWaveText = this.add.text(672, 36, `Enemy ${waveCurrent}/${waveTotal}`, {
+            ...textStyles.SMALL,
             fontStyle: 'bold',
-            color: '#cbd5e1'
+            color: colors.muted
         });
 
         this.enemyNameText = this.add.text(672, 54, `${enemy.name} (${enemy.element})`, {
-            fontSize: '13px',
-            fontFamily: 'Arial',
-            fontStyle: 'bold',
+            ...textStyles.LABEL,
             color: elMeta.hex
         });
 
         this.nextEnemyText = this.add.text(672, 76, '', {
-            fontSize: '12px',
-            fontFamily: 'Arial',
+            ...textStyles.SMALL,
             fontStyle: 'bold',
-            color: '#ffffff',
-            backgroundColor: '#00000099',
-            padding: { x: 4, y: 2 }
+            color: colors.text,
+            backgroundColor: '#0b101dcc',
+            padding: { x: 6, y: 2 }
         });
         this.nextEnemyText.setVisible(false);
 
@@ -98,8 +101,7 @@ export default class uiScene extends Phaser.Scene {
             badgeBg.strokeRoundedRect(0, 0, 24, 24, 5);
 
             const badgeLetter = this.add.text(12, 12, badgeCfg.letter, {
-                fontSize: '14px',
-                fontFamily: 'Arial',
+                ...textStyles.SMALL,
                 fontStyle: 'bold',
                 color: '#ffffff'
             }).setOrigin(0.5);
@@ -118,11 +120,10 @@ export default class uiScene extends Phaser.Scene {
             }
 
             this.enemyVariantTooltip = this.add.text(948, 144, badgeCfg.tip, {
-                fontSize: '11px',
-                fontFamily: 'Arial',
-                color: '#ffffff',
-                backgroundColor: '#000000dd',
-                padding: { x: 6, y: 4 },
+                ...textStyles.SMALL,
+                color: colors.text,
+                backgroundColor: '#141a2bee',
+                padding: { x: 8, y: 6 },
                 wordWrap: { width: 220 }
             }).setOrigin(1, 1);
             this.enemyVariantTooltip.setDepth(40);
@@ -137,12 +138,11 @@ export default class uiScene extends Phaser.Scene {
         }
 
         this.enemyTelegraphText = this.add.text(672, 188, "[!] HEAVY ATTACK INCOMING", {
-            fontSize: '12px',
-            fontFamily: 'Arial',
+            ...textStyles.SMALL,
             fontStyle: 'bold',
             color: '#ff9900',
-            backgroundColor: '#000000cc',
-            padding: { x: 4, y: 2 }
+            backgroundColor: '#0b101dcc',
+            padding: { x: 6, y: 2 }
         });
         this.enemyTelegraphText.setVisible(false);
 
@@ -183,6 +183,7 @@ export default class uiScene extends Phaser.Scene {
     }
 
     clearEnemyUI = () => {
+        if (this.enemyHudFrame) { this.enemyHudFrame.destroy(); this.enemyHudFrame = null; }
         if (this.enemyWaveText) { this.enemyWaveText.destroy(); this.enemyWaveText = null; }
         if (this.enemyNameText) { this.enemyNameText.destroy(); this.enemyNameText = null; }
         if (this.enemyVariantContainer) { this.enemyVariantContainer.destroy(true); this.enemyVariantContainer = null; }
@@ -394,6 +395,13 @@ export default class uiScene extends Phaser.Scene {
 
     create() {
         //Status
+        const heroHudFrame = this.add.graphics();
+        heroHudFrame.fillStyle(hexToInt(colors.panelFill), 0.78);
+        heroHudFrame.fillRoundedRect(42, 114, 178, 66, 6);
+        heroHudFrame.lineStyle(1.5, hexToInt(colors.panelEdge), 0.45);
+        heroHudFrame.strokeRoundedRect(42, 114, 178, 66, 6);
+        heroHudFrame.setDepth(-1);
+
         this.hpBar = new Healthbar(this, 50, 150, 160, 10, gameState.player.maxHP);
         this.hpcounter = new counter(this, 50, 120, "HP", gameState.player.health);
         this.spBar = new SPbar(this, 50, 160, 120, 10, gameState.player.maxShield || 100);
@@ -409,36 +417,32 @@ export default class uiScene extends Phaser.Scene {
 
         // Combat status badges & special banner
         this.specialBanner = this.add.text(480, 24, '', {
-            fontSize: '16px',
-            fontFamily: 'Arial',
-            fontStyle: 'bold',
-            color: '#ffd700',
-            backgroundColor: '#000000cc',
+            ...textStyles.LABEL,
+            color: colors.highlight,
+            backgroundColor: '#141a2bdd',
             padding: { x: 10, y: 4 }
         }).setOrigin(0.5, 0);
         this.specialBanner.setVisible(false);
 
         this.chargedBadge = this.add.text(50, 62, `CHARGED x${balance.charge.damageMult}`, {
-            fontSize: '12px',
-            fontFamily: 'Arial',
+            ...textStyles.SMALL,
             fontStyle: 'bold',
             color: '#66ddff',
-            backgroundColor: '#002244cc',
+            backgroundColor: '#0f2744dd',
             padding: { x: 6, y: 2 }
         });
         this.chargedBadge.setVisible(false);
 
-        this.lastStanceBadge = this.add.text(50, 80, 'LAST STANCE', {
-            fontSize: '12px',
-            fontFamily: 'Arial',
+        this.lastStanceBadge = this.add.text(50, 84, 'LAST STANCE', {
+            ...textStyles.SMALL,
             fontStyle: 'bold',
-            color: '#ffdd44',
-            backgroundColor: '#661100cc',
+            color: colors.highlight,
+            backgroundColor: '#5c1812dd',
             padding: { x: 6, y: 2 }
         });
         this.lastStanceBadge.setVisible(false);
 
-        // Pause Button
+        // Pause Button (44px hit area)
         this.openPauseMenu = () => {
             if (this.isGameEnding || !this.sys?.isActive()) return;
             if (this.scene.isActive('PauseScene') || this.scene.isPaused('uiScene')) return;
@@ -448,7 +452,7 @@ export default class uiScene extends Phaser.Scene {
         };
         this.pause = this.add.image(38.4, 38.4, 'pauseCoin', 0);
         this.pause.setScrollFactor(0);
-        this.pause.setDisplaySize(38.4, 38.4);
+        this.pause.setDisplaySize(44, 44);
         this.pause.setInteractive({ useHandCursor: true });
         this.pause.on('pointerdown', this.openPauseMenu);
 
@@ -457,11 +461,17 @@ export default class uiScene extends Phaser.Scene {
         this.input.keyboard?.on('keydown-P', this.onPauseKey);
 
         // Coins
-        this.coinContainer = this.add.rectangle(100, 28, 64, 24, 0x000000, 1);
-        this.coinContainer.setOrigin(0, 0);
+        this.coinContainer = this.add.graphics();
+        this.coinContainer.fillStyle(hexToInt(colors.panelFill), 0.85);
+        this.coinContainer.fillRoundedRect(92, 24, 78, 28, 4);
+        this.coinContainer.lineStyle(1.5, hexToInt(colors.panelEdge), 0.55);
+        this.coinContainer.strokeRoundedRect(92, 24, 78, 28, 4);
         this.coinCount = balance.startingCoins;
-        this.coin = this.add.image(100, 40, 'pauseCoin', 1);
-        this.coinText = this.add.text(124, 32, this.coinCount, { fontSize: 16 });
+        this.coin = this.add.image(108, 38, 'pauseCoin', 1).setDisplaySize(20, 20);
+        this.coinText = this.add.text(124, 38, this.coinCount, {
+            ...textStyles.LABEL,
+            color: colors.highlight
+        }).setOrigin(0, 0.5);
 
         this.isGameEnding = false;
         this.controls = new InputManager(this);
@@ -506,10 +516,10 @@ export default class uiScene extends Phaser.Scene {
                 220,
                 220,
                 1600,
-                "Arial",
+                textStyles.TITLE.fontFamily,
                 "28px",
-                "#550000",
-                "#ffdd44"
+                colors.panelFill,
+                colors.highlight
             );
             this.refreshCombatHUD();
         };
@@ -574,6 +584,7 @@ export default class uiScene extends Phaser.Scene {
                     : balance.coinCap;
                 this.coinCount = Math.min(cap, this.coinCount + balance.coinsPerTurn);
                 this.coinText.setText(this.coinCount);
+                this.beamUI?.shop?.refreshAffordability?.();
             }
 
             gameState.specialTurn = rollSpecialTurn(gameState.turnInFight);
@@ -608,18 +619,21 @@ export default class uiScene extends Phaser.Scene {
             this.coinText.setText(this.coinCount);
             this.beamUI?.updateRefreshButtons();
             this.beamUI?.updateChargeButton();
+            this.beamUI?.shop?.refreshAffordability?.();
         });
         this.events.on('particle_selected', coins => {
             this.coinCount = coins;
             this.coinText.setText(this.coinCount);
             this.beamUI?.updateRefreshButtons();
             this.beamUI?.updateChargeButton();
+            this.beamUI?.shop?.refreshAffordability?.();
         });
         this.events.on('ring_selected', coins => {
             this.coinCount = coins;
             this.coinText.setText(this.coinCount);
             this.beamUI?.updateRefreshButtons();
             this.beamUI?.updateChargeButton();
+            this.beamUI?.shop?.refreshAffordability?.();
         });
     }
 

@@ -156,15 +156,47 @@ export default class BeamUI {
         this.partRender.refreshParticle(this.particles);
         this.partRender.refreshRing();
 
-        this.beamPreviewText = this.scene.add.text(96, 329, '', {
-            fontSize: '13px',
-            fontFamily: 'Arial',
-            fontStyle: 'bold',
-            color: '#ffe066',
-            backgroundColor: '#000000cc',
-            padding: { x: 6, y: 2 }
-        }).setOrigin(0, 0);
-        this.beamPreviewText.setVisible(false);
+        // Step 4: Damage Readout card attached next to beamMaker (x=244..332)
+        this.damageReadout = this.scene.add.container(288, 416);
+        const drBg = this.scene.add.graphics();
+        drBg.fillStyle(0x111829, 0.95);
+        drBg.fillRoundedRect(-44, -68, 88, 136, 4);
+        drBg.lineStyle(1.5, hexToInt(colors.panelEdge), 0.55);
+        drBg.strokeRoundedRect(-44, -68, 88, 136, 4);
+        this.damageReadout.add(drBg);
+
+        const drTitle = this.scene.add.text(0, -52, "EST. DMG", {
+            ...textStyles.SMALL,
+            color: colors.muted
+        }).setOrigin(0.5);
+
+        this.dmgValueNum = 0;
+        this.dmgValueText = this.scene.add.text(0, -18, "--", {
+            ...textStyles.TITLE,
+            fontSize: "28px",
+            color: colors.muted
+        }).setOrigin(0.5);
+
+        this.dmgEffectText = this.scene.add.text(0, 18, "", {
+            ...textStyles.SMALL,
+            color: colors.muted
+        }).setOrigin(0.5);
+        this.dmgEffectText.setVisible(false);
+
+        this.resBadge = this.scene.add.container(0, 46);
+        const resBg = this.scene.add.graphics();
+        resBg.fillStyle(0x102e1f, 0.95);
+        resBg.fillRoundedRect(-38, -12, 76, 24, 4);
+        resBg.lineStyle(1, hexToInt(colors.success), 0.9);
+        resBg.strokeRoundedRect(-38, -12, 76, 24, 4);
+        const resTxt = this.scene.add.text(0, 0, `RES x${balance.resonanceMultiplier}`, {
+            ...textStyles.SMALL,
+            color: colors.success
+        }).setOrigin(0.5);
+        this.resBadge.add([resBg, resTxt]);
+        this.resBadge.setVisible(false);
+
+        this.damageReadout.add([drTitle, this.dmgValueText, this.dmgEffectText, this.resBadge]);
 
         this.fireBeamBtn = makeButton(this.scene, 168, 512, "Fire Beam", {
             w: 144,
@@ -197,7 +229,7 @@ export default class BeamUI {
         });
 
         // Add all sub-elements to master container for clean show/hide
-        this.container.add([this.consolePanel, this.beamMakerContainer, this.beamPreviewText, this.refreshBtn, this.coreContainer, this.particleContainer, this.ringContainer, this.rowLabels, this.fireBeamBtn, this.chargeBtn]);
+        this.container.add([this.consolePanel, this.beamMakerContainer, this.damageReadout, this.refreshBtn, this.coreContainer, this.particleContainer, this.ringContainer, this.rowLabels, this.fireBeamBtn, this.chargeBtn]);
     }
 
     getRowGen(type) {
@@ -208,9 +240,17 @@ export default class BeamUI {
     }
 
     updateBeamPreview() {
-        if (!this.beamPreviewText) return;
+        if (!this.dmgValueText) return;
+        if (this.dmgCountTween) {
+            this.dmgCountTween.stop();
+            this.dmgCountTween = null;
+        }
         if (!this.beam.core) {
-            this.beamPreviewText.setVisible(false);
+            this.dmgValueNum = 0;
+            this.dmgValueText.setText("--");
+            this.dmgValueText.setColor(colors.muted);
+            this.dmgEffectText?.setVisible(false);
+            this.resBadge?.setVisible(false);
             this.updateFireBeamButtonState();
             return;
         }
@@ -225,10 +265,56 @@ export default class BeamUI {
             specialTurn: gameState.specialTurn,
             legacy: gameState.legacy
         });
-        const resonanceTag = preview.resonance ? `  RESONANCE x${balance.resonanceMultiplier}` : '';
-        this.beamPreviewText.setText(`Est. DMG: ${preview.final}${resonanceTag}`);
-        this.beamPreviewText.setColor(preview.resonance ? '#66ff99' : '#ffe066');
-        this.beamPreviewText.setVisible(true);
+
+        const startVal = this.dmgValueNum ?? 0;
+        const targetVal = preview.final;
+        this.dmgValueText.setColor(preview.resonance ? colors.success : colors.highlight);
+        if (startVal === targetVal || getSetting("reduceFlashing")) {
+            this.dmgValueNum = targetVal;
+            this.dmgValueText.setText(String(targetVal));
+        } else {
+            this.dmgCountTween = this.scene.tweens.addCounter({
+                from: startVal,
+                to: targetVal,
+                duration: 240,
+                ease: "Sine.easeOut",
+                onUpdate: (tw) => {
+                    const v = Math.round(tw.getValue());
+                    this.dmgValueNum = v;
+                    if (this.dmgValueText?.active) {
+                        this.dmgValueText.setText(String(v));
+                    }
+                },
+                onComplete: () => {
+                    this.dmgValueNum = targetVal;
+                    if (this.dmgValueText?.active) {
+                        this.dmgValueText.setText(String(targetVal));
+                    }
+                    this.dmgCountTween = null;
+                }
+            });
+        }
+
+        if (this.dmgEffectText) {
+            if (preview.resistMult < 1) {
+                this.dmgEffectText.setText(`▼ RESIST`);
+                this.dmgEffectText.setColor(colors.danger);
+            } else if (preview.elementMult > 1) {
+                this.dmgEffectText.setText(`▲ x${preview.elementMult}`);
+                this.dmgEffectText.setColor(colors.success);
+            } else if (preview.elementMult < 1) {
+                this.dmgEffectText.setText(`▼ x${preview.elementMult}`);
+                this.dmgEffectText.setColor(colors.danger);
+            } else {
+                this.dmgEffectText.setText(`• x1`);
+                this.dmgEffectText.setColor(colors.muted);
+            }
+            this.dmgEffectText.setVisible(true);
+        }
+
+        if (this.resBadge) {
+            this.resBadge.setVisible(Boolean(preview.resonance));
+        }
         this.updateFireBeamButtonState();
     }
 

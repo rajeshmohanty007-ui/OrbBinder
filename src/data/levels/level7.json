@@ -1,22 +1,84 @@
 [
     {
-        "name": "Torrent Strider",
-        "variant": "resistant",
-        "health": 345,
-        "shield": 225,
-        "element": "water",
-        "attack": 26,
-        "absorption": 0.62,
-        "reward": 24
+        "name": "Fodder",
+        "tier": "fodder",
+        "variant": "grunt",
+        "health": 87,
+        "shield": 43,
+        "element": "earth",
+        "attack": 30,
+        "absorption": 0.572,
+        "reward": 4,
+        "moves": [
+            "strike"
+        ]
     },
     {
-        "name": "Cyclone Drake",
-        "variant": "leech",
-        "health": 405,
-        "shield": 265,
+        "name": "Soldier",
+        "tier": "soldier",
+        "variant": "grunt",
+        "health": 136,
+        "shield": 74,
         "element": "wind",
-        "attack": 28,
-        "absorption": 0.62,
-        "reward": 24
+        "attack": 38,
+        "absorption": 0.572,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 211,
+        "shield": 124,
+        "element": "water",
+        "attack": 50,
+        "absorption": 0.572,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 211,
+        "shield": 124,
+        "element": "fire",
+        "attack": 50,
+        "absorption": 0.572,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Boss",
+        "tier": "boss",
+        "variant": "grunt",
+        "health": 335,
+        "shield": 211,
+        "element": "earth",
+        "attack": 58,
+        "absorption": 0.572,
+        "reward": 14,
+        "moves": [
+            "barrage",
+            "charge",
+            "heavy",
+            "pierce",
+            "hex",
+            "guard"
+        ]
     }
 ]

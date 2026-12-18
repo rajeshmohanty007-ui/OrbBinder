@@ -1,30 +1,190 @@
+import Phaser from "phaser";
+import { colors, textStyles, spacing } from "../ui/theme.js";
+import { makePanel, makeButton, makeTitle } from "../ui/uiKit.js";
+import { buildSettingsContent } from "../ui/settingsPanel.js";
+import { getSetting } from "../ui/settings.js";
+import { getLevel } from "../data/levelLoader.js";
+
 export default class PauseScene extends Phaser.Scene {
     constructor() {
-        super('PauseScene');
+        super("PauseScene");
     }
+
+    resumeGame() {
+        this.scene.resume("GameScene");
+        this.scene.resume("uiScene");
+        this.scene.stop("PauseScene");
+    }
+
+    restartLevel(levelNumber) {
+        const lvl = Number.isFinite(Number(levelNumber)) ? Number(levelNumber) : 1;
+        this.scene.stop("GameScene");
+        this.scene.stop("uiScene");
+        this.scene.stop("PauseScene");
+        this.scene.start("GameScene", { level: lvl, levelData: getLevel(lvl) });
+    }
+
+    quitToMenu() {
+        this.scene.stop("GameScene");
+        this.scene.stop("uiScene");
+        this.scene.stop("PauseScene");
+        this.scene.start("StartScene");
+    }
+
     create() {
-        const shade = this.add.rectangle(480, 270, 2880, 540, 0x000000, 0.5);
-        this.pauseState = false;
-        this.pauseMenu = this.add.container();
-        this.pauseMenu.setScrollFactor(0);
-        const resume = this.add.image(384, 270, 'resume2');
-        const exit = this.add.image(576, 270, 'exit');
-        resume.setDisplaySize(96, 96);
-        exit.setDisplaySize(96, 96);
-        resume.setInteractive({ useHandCursor: true });
-        exit.setInteractive({ useHandCursor: true });
-        resume.setScrollFactor(0);
-        exit.setScrollFactor(0);
-        resume.on('pointerdown', () => {
-            this.scene.resume('GameScene');
-            this.scene.resume('uiScene');
-            this.scene.stop('PauseScene');
+        const gs = this.scene.get("GameScene");
+        const ui = this.scene.get("uiScene");
+        const levelNum = Number.isFinite(Number(gs?.levelNumber))
+            ? Number(gs.levelNumber)
+            : (Number.isFinite(Number(ui?.level)) ? Number(ui.level) : null);
+        const enemyCurrent = Number.isFinite(gs?.enemyIndex) ? gs.enemyIndex + 1 : null;
+        const enemyTotal = Array.isArray(gs?.enemyList) ? gs.enemyList.length : null;
+        const coins = Number.isFinite(ui?.coinCount) ? ui.coinCount : null;
+
+        // Screen-sized dim shade fading in over 150ms
+        const shade = this.add.rectangle(480, 270, 960, 540, 0x050811, 0);
+        shade.setScrollFactor(0);
+        shade.setInteractive(); // Block clicks behind pause modal
+        this.tweens.add({
+            targets: shade,
+            alpha: 0.6,
+            duration: 150,
+            ease: "Sine.easeOut"
         });
-        exit.on('pointerdown', () => {
-            this.scene.stop('GameScene');
-            this.scene.stop('uiScene');
-            this.scene.start('StartScene');
-        })
-        this.pauseMenu.add([shade, resume, exit]);
+
+        const panelW = 360;
+        const panelH = 320;
+        const panel = makePanel(this, 480, 270, panelW, panelH);
+        panel.setScrollFactor(0);
+
+        const title = makeTitle(this, 0, -panelH / 2 + 6, "PAUSED", {
+            w: 240,
+            h: 52,
+            fontSize: "28px"
+        });
+        panel.add(title);
+
+        // Main menu view inside panel
+        const mainView = this.add.container(0, 0);
+        panel.add(mainView);
+
+        const infoParts = [];
+        if (levelNum !== null) infoParts.push(`Level ${levelNum}`);
+        if (enemyCurrent !== null && enemyTotal !== null) infoParts.push(`Enemy ${enemyCurrent}/${enemyTotal}`);
+        if (coins !== null) infoParts.push(`Coins: ${coins}`);
+
+        if (infoParts.length > 0) {
+            const infoText = this.add.text(0, -108, infoParts.join("  .  "), {
+                ...textStyles.SMALL,
+                color: colors.muted
+            }).setOrigin(0.5);
+            mainView.add(infoText);
+        }
+
+        const btnW = 236;
+        const btnH = 44;
+        const gap = spacing.xs;
+        const startY = -58;
+
+        const resumeBtn = makeButton(this, 0, startY, "Resume", {
+            w: btnW,
+            h: btnH,
+            variant: "primary",
+            onClick: () => this.resumeGame()
+        });
+
+        const restartBtn = makeButton(this, 0, startY + (btnH + gap), "Restart Level", {
+            w: btnW,
+            h: btnH,
+            variant: "secondary",
+            onClick: () => this.restartLevel(levelNum ?? 1)
+        });
+
+        const settingsView = this.add.container(0, 0);
+        settingsView.setVisible(false);
+        panel.add(settingsView);
+
+        const settingsContent = this.add.container(0, -16);
+        buildSettingsContent(this, settingsContent, panelW, 240);
+        const settingsBackBtn = makeButton(this, 0, 118, "Back", {
+            w: 140,
+            h: 44,
+            variant: "secondary",
+            onClick: () => {
+                settingsView.setVisible(false);
+                mainView.setVisible(true);
+            }
+        });
+        settingsView.add([settingsContent, settingsBackBtn]);
+
+        const settingsBtn = makeButton(this, 0, startY + (btnH + gap) * 2, "Settings", {
+            w: btnW,
+            h: btnH,
+            variant: "secondary",
+            onClick: () => {
+                mainView.setVisible(false);
+                settingsView.setVisible(true);
+            }
+        });
+
+        const quitY = startY + (btnH + gap) * 3;
+        const quitConfirm = this.add.container(0, quitY);
+        quitConfirm.setVisible(false);
+
+        const quitBtn = makeButton(this, 0, quitY, "Quit to Menu", {
+            w: btnW,
+            h: btnH,
+            variant: "danger",
+            onClick: () => {
+                quitBtn.setVisible(false);
+                quitConfirm.setVisible(true);
+            }
+        });
+
+        const confirmPrompt = this.add.text(-118, 0, "Lose this fight?", {
+            ...textStyles.SMALL,
+            color: colors.danger
+        }).setOrigin(0, 0.5);
+
+        const confirmYes = makeButton(this, 44, 0, "Yes", {
+            w: 64,
+            h: 44,
+            variant: "danger",
+            onClick: () => this.quitToMenu()
+        });
+
+        const confirmNo = makeButton(this, 114, 0, "No", {
+            w: 64,
+            h: 44,
+            variant: "secondary",
+            onClick: () => {
+                quitConfirm.setVisible(false);
+                quitBtn.setVisible(true);
+            }
+        });
+
+        quitConfirm.add([confirmPrompt, confirmYes, confirmNo]);
+        mainView.add([resumeBtn, restartBtn, settingsBtn, quitBtn, quitConfirm]);
+
+        // Scale panel in 0.95 -> 1
+        const reduceFlashing = Boolean(getSetting("reduceFlashing"));
+        panel.setAlpha(0);
+        panel.setScale(reduceFlashing ? 1 : 0.95);
+        this.tweens.add({
+            targets: panel,
+            alpha: 1,
+            scale: 1,
+            duration: 180,
+            ease: reduceFlashing ? "Sine.easeOut" : "Back.easeOut"
+        });
+
+        // Esc or P resumes while paused
+        const onResumeKey = () => this.resumeGame();
+        this.input.keyboard?.on("keydown-ESC", onResumeKey);
+        this.input.keyboard?.on("keydown-P", onResumeKey);
+        this.events.once("shutdown", () => {
+            this.input.keyboard?.off("keydown-ESC", onResumeKey);
+            this.input.keyboard?.off("keydown-P", onResumeKey);
+        });
     }
 }

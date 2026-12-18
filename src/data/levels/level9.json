@@ -1,22 +1,99 @@
 [
     {
-        "name": "Vortex Chimera",
-        "variant": "leech",
-        "health": 365,
-        "shield": 240,
-        "element": "wind",
-        "attack": 27,
-        "absorption": 0.66,
-        "reward": 28
+        "name": "Fodder",
+        "tier": "fodder",
+        "variant": "grunt",
+        "health": 92,
+        "shield": 46,
+        "element": "water",
+        "attack": 31,
+        "absorption": 0.596,
+        "reward": 4,
+        "moves": [
+            "strike"
+        ]
     },
     {
-        "name": "Abyssal Leviathan",
-        "variant": "resistant",
-        "health": 385,
-        "shield": 255,
+        "name": "Soldier",
+        "tier": "soldier",
+        "variant": "grunt",
+        "health": 145,
+        "shield": 79,
+        "element": "fire",
+        "attack": 38,
+        "absorption": 0.596,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Soldier",
+        "tier": "soldier",
+        "variant": "grunt",
+        "health": 145,
+        "shield": 79,
+        "element": "earth",
+        "attack": 38,
+        "absorption": 0.596,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 224,
+        "shield": 132,
+        "element": "wind",
+        "attack": 51,
+        "absorption": 0.596,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 224,
+        "shield": 132,
         "element": "water",
-        "attack": 30,
-        "absorption": 0.66,
-        "reward": 28
+        "attack": 51,
+        "absorption": 0.596,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Boss",
+        "tier": "boss",
+        "variant": "grunt",
+        "health": 356,
+        "shield": 224,
+        "element": "fire",
+        "attack": 59,
+        "absorption": 0.596,
+        "reward": 14,
+        "moves": [
+            "barrage",
+            "charge",
+            "heavy",
+            "pierce",
+            "hex",
+            "guard"
+        ]
     }
 ]

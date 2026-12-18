@@ -1,22 +1,80 @@
 [
     {
-        "name": "Cinder Crawler",
-        "variant": "leech",
-        "health": 325,
-        "shield": 210,
+        "name": "Fodder",
+        "tier": "fodder",
+        "variant": "grunt",
+        "health": 78,
+        "shield": 39,
         "element": "fire",
-        "attack": 23,
-        "absorption": 0.56,
-        "reward": 18
+        "attack": 29,
+        "absorption": 0.536,
+        "reward": 4,
+        "moves": [
+            "strike"
+        ]
     },
     {
-        "name": "Magma Brute",
+        "name": "Soldier",
+        "tier": "soldier",
         "variant": "grunt",
-        "health": 370,
-        "shield": 235,
+        "health": 123,
+        "shield": 67,
+        "element": "earth",
+        "attack": 37,
+        "absorption": 0.536,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Soldier",
+        "tier": "soldier",
+        "variant": "grunt",
+        "health": 123,
+        "shield": 67,
+        "element": "wind",
+        "attack": 37,
+        "absorption": 0.536,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 190,
+        "shield": 112,
+        "element": "water",
+        "attack": 49,
+        "absorption": 0.536,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 190,
+        "shield": 112,
         "element": "fire",
-        "attack": 25,
-        "absorption": 0.56,
-        "reward": 18
+        "attack": 49,
+        "absorption": 0.536,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
     }
 ]

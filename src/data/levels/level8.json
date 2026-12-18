@@ -1,22 +1,84 @@
 [
     {
-        "name": "Obsidian Behemoth",
-        "variant": "tank",
-        "health": 345,
-        "shield": 230,
-        "element": "earth",
-        "attack": 29,
-        "absorption": 0.64,
-        "reward": 26
+        "name": "Fodder",
+        "tier": "fodder",
+        "variant": "grunt",
+        "health": 90,
+        "shield": 45,
+        "element": "fire",
+        "attack": 30,
+        "absorption": 0.584,
+        "reward": 4,
+        "moves": [
+            "strike"
+        ]
     },
     {
-        "name": "Infernal Colossus",
-        "variant": "striker",
-        "health": 370,
-        "shield": 245,
+        "name": "Soldier",
+        "tier": "soldier",
+        "variant": "grunt",
+        "health": 141,
+        "shield": 77,
+        "element": "earth",
+        "attack": 38,
+        "absorption": 0.584,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 218,
+        "shield": 128,
+        "element": "wind",
+        "attack": 51,
+        "absorption": 0.584,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 218,
+        "shield": 128,
+        "element": "water",
+        "attack": 51,
+        "absorption": 0.584,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Boss",
+        "tier": "boss",
+        "variant": "grunt",
+        "health": 346,
+        "shield": 218,
         "element": "fire",
-        "attack": 27,
-        "absorption": 0.64,
-        "reward": 26
+        "attack": 58,
+        "absorption": 0.584,
+        "reward": 14,
+        "moves": [
+            "barrage",
+            "charge",
+            "heavy",
+            "pierce",
+            "hex",
+            "guard"
+        ]
     }
 ]

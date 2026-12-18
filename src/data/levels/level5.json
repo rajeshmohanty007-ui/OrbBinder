@@ -1,22 +1,84 @@
 [
     {
-        "name": "Ash Spitter",
-        "variant": "tank",
-        "health": 290,
-        "shield": 190,
-        "element": "fire",
-        "attack": 24,
-        "absorption": 0.58,
-        "reward": 20
+        "name": "Fodder",
+        "tier": "fodder",
+        "variant": "grunt",
+        "health": 81,
+        "shield": 41,
+        "element": "water",
+        "attack": 30,
+        "absorption": 0.548,
+        "reward": 4,
+        "moves": [
+            "strike"
+        ]
     },
     {
-        "name": "Stoneheart Golem",
-        "variant": "resistant",
-        "health": 360,
-        "shield": 235,
+        "name": "Soldier",
+        "tier": "soldier",
+        "variant": "grunt",
+        "health": 128,
+        "shield": 70,
+        "element": "fire",
+        "attack": 37,
+        "absorption": 0.548,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 197,
+        "shield": 116,
         "element": "earth",
-        "attack": 25,
-        "absorption": 0.58,
-        "reward": 20
+        "attack": 50,
+        "absorption": 0.548,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 197,
+        "shield": 116,
+        "element": "wind",
+        "attack": 50,
+        "absorption": 0.548,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Boss",
+        "tier": "boss",
+        "variant": "grunt",
+        "health": 313,
+        "shield": 197,
+        "element": "water",
+        "attack": 57,
+        "absorption": 0.548,
+        "reward": 14,
+        "moves": [
+            "barrage",
+            "charge",
+            "heavy",
+            "pierce",
+            "hex",
+            "guard"
+        ]
     }
 ]

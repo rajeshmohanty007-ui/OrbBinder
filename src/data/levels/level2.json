@@ -1,22 +1,63 @@
 [
     {
-        "name": "Mud Creeper",
+        "name": "Fodder",
+        "tier": "fodder",
         "variant": "grunt",
-        "health": 285,
-        "shield": 180,
-        "element": "earth",
-        "attack": 19,
-        "absorption": 0.52,
-        "reward": 14
+        "health": 73,
+        "shield": 36,
+        "element": "wind",
+        "attack": 29,
+        "absorption": 0.512,
+        "reward": 4,
+        "moves": [
+            "strike"
+        ]
     },
     {
-        "name": "River Stalker",
-        "variant": "tank",
-        "health": 275,
-        "shield": 180,
+        "name": "Soldier",
+        "tier": "soldier",
+        "variant": "grunt",
+        "health": 114,
+        "shield": 62,
         "element": "water",
-        "attack": 21,
-        "absorption": 0.52,
-        "reward": 14
+        "attack": 36,
+        "absorption": 0.512,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Soldier",
+        "tier": "soldier",
+        "variant": "grunt",
+        "health": 114,
+        "shield": 62,
+        "element": "fire",
+        "attack": 36,
+        "absorption": 0.512,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 177,
+        "shield": 104,
+        "element": "earth",
+        "attack": 48,
+        "absorption": 0.512,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
     }
 ]

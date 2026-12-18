@@ -1,22 +1,80 @@
 [
     {
-        "name": "Tide Lurker",
-        "variant": "striker",
-        "health": 320,
-        "shield": 205,
-        "element": "water",
-        "attack": 20,
-        "absorption": 0.54,
-        "reward": 16
+        "name": "Fodder",
+        "tier": "fodder",
+        "variant": "grunt",
+        "health": 76,
+        "shield": 38,
+        "element": "earth",
+        "attack": 29,
+        "absorption": 0.524,
+        "reward": 4,
+        "moves": [
+            "strike"
+        ]
     },
     {
-        "name": "Deep Siren",
+        "name": "Soldier",
+        "tier": "soldier",
         "variant": "grunt",
-        "health": 365,
-        "shield": 230,
+        "health": 119,
+        "shield": 65,
+        "element": "wind",
+        "attack": 37,
+        "absorption": 0.524,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Soldier",
+        "tier": "soldier",
+        "variant": "grunt",
+        "health": 119,
+        "shield": 65,
         "element": "water",
-        "attack": 24,
-        "absorption": 0.54,
-        "reward": 16
+        "attack": 37,
+        "absorption": 0.524,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 184,
+        "shield": 108,
+        "element": "fire",
+        "attack": 49,
+        "absorption": 0.524,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 184,
+        "shield": 108,
+        "element": "earth",
+        "attack": 49,
+        "absorption": 0.524,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
     }
 ]

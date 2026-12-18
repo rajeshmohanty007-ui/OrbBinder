@@ -404,8 +404,18 @@ export default class GameScene extends Phaser.Scene {
 
         this.enemyIndex++;
         if (this.enemyIndex >= this.enemyList.length) {
+            const ui = this.scene.get('uiScene');
+            const coinsLeft = ui?.coinCount ?? 0;
             this.scene.stop('uiScene');
-            this.scene.start('EndScene', { status: 'win', level: this.levelNumber });
+            this.scene.start('EndScene', {
+                status: 'win',
+                level: this.levelNumber,
+                turns: gameState.turnInLevel,
+                hp: gameState.player.health,
+                maxHP: gameState.player.maxHP,
+                coins: coinsLeft,
+                legacy: { ...gameState.legacy }
+            });
             return false;
         }
         const nextEnemy = this.enemyList[this.enemyIndex + 1];

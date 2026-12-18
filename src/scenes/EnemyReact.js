@@ -3,9 +3,10 @@ import { projectileMotion } from "../utils/physics";
 import { gameState } from "../data/gameState";
 import balance from "../data/balance.json";
 import visuals from "../data/visuals.json";
-import { executeEnemyTurnLogic } from "../data/logics/damageCalculator";
+import { executeEnemyTurnLogic, getNextMove } from "../data/logics/damageCalculator";
 import { tickDotDamageSync } from "../data/logics/status";
 import { getEnemyVisual } from "../utils/enemyVisual";
+import { getSetting } from "../ui/settings.js";
 
 export default class EnemyReact {
     constructor(scene) {
@@ -20,13 +21,16 @@ export default class EnemyReact {
         let projectile = null;
         try {
             const vis = enemy.visual || getEnemyVisual(gameState.enemy);
+            const hasMoves = Boolean(gameState.enemy?.moves?.length);
+            const nextMove = hasMoves ? getNextMove(gameState.enemy) : null;
             const nextTurnK = (gameState.enemy?.turnK ?? 0) + 1;
-            const isStrikerChargeTurn = Boolean(
-                gameState.enemy?.variantConfig?.cycle && (nextTurnK % 3 === 2)
-            );
-            const isHeavyHit = Boolean(
-                gameState.enemy?.variantConfig?.cycle && (nextTurnK % 3 === 0) && gameState.enemy?.charging
-            );
+            const isChargeMove = hasMoves
+                ? nextMove === "charge"
+                : Boolean(gameState.enemy?.variantConfig?.cycle && (nextTurnK % 3 === 2));
+            const isGuardMove = hasMoves && nextMove === "guard";
+            const isHeavyHit = hasMoves
+                ? nextMove === "heavy"
+                : Boolean(gameState.enemy?.variantConfig?.cycle && (nextTurnK % 3 === 0) && gameState.enemy?.charging);
             const uiScene = this.scene.scene.get('uiScene');
 
             const enemyDotTicks = tickDotDamageSync(gameState.enemy);
@@ -49,12 +53,14 @@ export default class EnemyReact {
                 return;
             }
 
-            if (isStrikerChargeTurn) {
+            if (isChargeMove || isGuardMove) {
                 enemy.setTint(0xff6600);
-                if (uiScene?.sys?.isActive() && uiScene.enemyFeed) {
-                    uiScene.enemyFeed.AddDamage("CHARGING!");
+                if (isChargeMove) {
+                    if (uiScene?.sys?.isActive() && uiScene.enemyFeed) {
+                        uiScene.enemyFeed.AddDamage("CHARGING!");
+                    }
+                    this.scene.variantFx?.startStrikerTelegraph(enemy);
                 }
-                this.scene.variantFx?.startStrikerTelegraph(enemy);
                 await delay(700);
                 if (enemy.active) {
                     enemy.clearTint();
@@ -63,60 +69,70 @@ export default class EnemyReact {
                     return;
                 }
             } else {
-                enemy.anims.timeScale = 1;
-                enemy.play(vis.attackAnim);
-                await delay(500);
+                const hitCount = nextMove === "barrage"
+                    ? (balance.enemyMoves?.barrage?.hits?.length ?? 2)
+                    : 1;
+                const flightDuration = hitCount > 1 ? 900 : 1500;
 
-                if (!enemy.active || !this.scene?.sys?.isActive()) {
-                    return;
-                }
+                for (let h = 0; h < hitCount; h++) {
+                    enemy.anims.timeScale = 1;
+                    enemy.play(vis.attackAnim);
+                    await delay(h === 0 ? 500 : 200);
 
-                const start = { x: enemy.x - 32, y: enemy.y - 32 };
-                const end = { x: this.scene.hero.x, y: this.scene.hero.y };
+                    if (!enemy.active || !this.scene?.sys?.isActive()) {
+                        return;
+                    }
 
-                projectile = this.scene.add.sprite(start.x, start.y, vis.ballTexture);
-                projectile.play(vis.ballAnim);
-                projectile.setDepth(3);
-                if (isHeavyHit) {
-                    projectile.setScale(visuals.heavyBallScale);
-                    projectile.setTint(Number(visuals.heavyBallTint));
-                } else {
-                    projectile.setScale(vis.ballScale);
-                }
+                    const start = { x: enemy.x - 32, y: enemy.y - 32 };
+                    const end = { x: this.scene.hero.x, y: this.scene.hero.y };
 
-                await new Promise((resolve) => {
-                    this.scene.tweens.add({
-                        targets: { progress: 0 },
-                        progress: 1,
-                        ease: 'Power2',
-                        duration: 1500,
-                        onUpdate: (tween, target) => {
-                            if (projectile && projectile.active) {
-                                const pos = projectileMotion(start, end, target.progress);
-                                projectile.setPosition(pos.x, pos.y);
+                    projectile = this.scene.add.sprite(start.x, start.y, vis.ballTexture);
+                    projectile.play(vis.ballAnim);
+                    projectile.setDepth(3);
+                    if (isHeavyHit) {
+                        projectile.setScale(visuals.heavyBallScale);
+                        projectile.setTint(Number(visuals.heavyBallTint));
+                    } else {
+                        projectile.setScale(vis.ballScale);
+                    }
+
+                    await new Promise((resolve) => {
+                        this.scene.tweens.add({
+                            targets: { progress: 0 },
+                            progress: 1,
+                            ease: 'Power2',
+                            duration: flightDuration,
+                            onUpdate: (tween, target) => {
+                                if (projectile && projectile.active) {
+                                    const pos = projectileMotion(start, end, target.progress);
+                                    projectile.setPosition(pos.x, pos.y);
+                                }
+                            },
+                            onComplete: () => {
+                                if (projectile && projectile.active) {
+                                    projectile.destroy();
+                                }
+                                resolve();
                             }
-                        },
-                        onComplete: () => {
-                            if (projectile && projectile.active) {
-                                projectile.destroy();
-                            }
-                            resolve();
-                        }
+                        });
                     });
-                });
 
-                if (projectile && projectile.active) {
-                    projectile.destroy();
-                }
+                    if (projectile && projectile.active) {
+                        projectile.destroy();
+                    }
+                    projectile = null;
 
-                if (!enemy.active || !this.scene?.sys?.isActive() || gameState.player.health <= 0) {
-                    return;
-                }
+                    if (!enemy.active || !this.scene?.sys?.isActive() || gameState.player.health <= 0) {
+                        return;
+                    }
 
-                if (isHeavyHit) {
-                    this.scene.cameras?.main?.shake(120, 0.006);
-                } else if (vis.variant === "tank") {
-                    this.scene.cameras?.main?.shake(120, 0.004);
+                    if (getSetting("screenShake")) {
+                        if (isHeavyHit) {
+                            this.scene.cameras?.main?.shake(120, 0.006);
+                        } else if (vis.variant === "tank") {
+                            this.scene.cameras?.main?.shake(120, 0.004);
+                        }
+                    }
                 }
             }
 
@@ -136,6 +152,7 @@ export default class EnemyReact {
             if (balance.DEBUG_BALANCE) {
                 console.table([{
                     variant: result.variant,
+                    move: result.move ?? "legacy",
                     phase: result.phase,
                     heavyWeak: result.heavyWeak,
                     chargeTurn: result.chargeTurn,
@@ -153,11 +170,16 @@ export default class EnemyReact {
                 }]);
             }
 
-            if (result.chargeShieldGain > 0 && uiScene?.sys?.isActive() && uiScene.enemyFeed) {
+            if (result.move === "guard" && uiScene?.sys?.isActive() && uiScene.enemyFeed) {
+                uiScene.enemyFeed.AddHealing(`GUARD +${result.guardShieldGain ?? 0} SP`);
+            } else if ((result.chargeShieldGain ?? 0) > 0 && uiScene?.sys?.isActive() && uiScene.enemyFeed) {
                 uiScene.enemyFeed.AddHealing(`+${result.chargeShieldGain} SP`);
             }
 
             if (uiScene?.sys?.isActive() && uiScene.heroFeed) {
+                if (result.move === "pierce") {
+                    uiScene.heroFeed.AddDamage("PIERCE!");
+                }
                 const applied = result.appliedPlayerStatus;
                 if (applied) {
                     if (applied.type === "shield_drain") {

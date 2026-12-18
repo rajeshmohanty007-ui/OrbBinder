@@ -263,11 +263,177 @@ function triggerLastStanceIfNeeded(player) {
 }
 
 /**
+ * Return the next move name in an enemy's `moves` rotation, or null for legacy enemies.
+ */
+export function getNextMove(enemy) {
+    if (!enemy?.moves?.length) return null;
+    return enemy.moves[(enemy.turnK ?? 0) % enemy.moves.length];
+}
+
+function finalizeEnemyTurnStatuses({ player, enemy, triggeredLastStance, appliedWeakenThisTurn }) {
+    decrementAttackStatuses(player, enemy, { skipPlayerWeaken: appliedWeakenThisTurn });
+
+    const playerDotTicks = tickDotDamageSync(player);
+    if (triggeredLastStance) {
+        player.health = Math.max(1, player.health);
+    } else if (playerDotTicks.length > 0 && triggerLastStanceIfNeeded(player)) {
+        triggeredLastStance = true;
+    }
+
+    if ((player.stanceCounter ?? 0) > 0) {
+        player.stanceCounter -= 1;
+    }
+    player.chargeTurn = false;
+
+    return { playerDotTicks, triggeredLastStance };
+}
+
+function executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks }) {
+    enemy.turnK = (enemy.turnK ?? 0) + 1;
+    const move = enemy.moves[(enemy.turnK - 1) % enemy.moves.length];
+    const moveCfg = balance.enemyMoves?.[move] ?? {};
+    const variantCfg = enemy.variantConfig ?? balance.variants?.[enemy.variant || "grunt"] ?? {};
+
+    const hadChargeTurn = Boolean(player.chargeTurn);
+    const hadStance = (player.stanceCounter ?? 0) > 0;
+    const hitList = Array.isArray(moveCfg.hits) ? moveCfg.hits : [];
+
+    let attacking = hitList.length > 0;
+    let heavyWeak = "none";
+    let enrage = 1 + balance.enragePerTurn * Math.max(0, turnInFight - balance.enrageStartTurn);
+    let attackDown = Boolean(enemy.status?.some(e => e.type === "attack_down"));
+    let absorbFraction = balance.shieldAbsorption.lowerLimit;
+    let dmg = 0;
+    let shDmg = 0;
+    let hpDmg = 0;
+    const hits = [];
+    let triggeredLastStance = false;
+    let appliedPlayerStatus = null;
+    let appliedWeakenThisTurn = false;
+    let leechHeal = 0;
+    let chargeShieldGain = 0;
+    let guardShieldGain = 0;
+
+    if (attacking) {
+        let moveMult = 1;
+        if (moveCfg.heavy) {
+            if (enemy.weakNext) {
+                moveMult = balance.enemy.staggerWeakMult;
+                enemy.weakNext = false;
+                heavyWeak = "weak";
+            } else {
+                moveMult = balance.enemy.heavyMult;
+                heavyWeak = "heavy";
+            }
+            enemy.charging = false;
+        }
+
+        for (const hitEntry of hitList) {
+            const atkResult = calculateEnemyAttack({
+                attack: enemy.attack ?? 0,
+                turnInFight,
+                enemyStatus: enemy.status ?? [],
+                playerShield: player.shield,
+                playerMaxShield: player.maxShield ?? balance.playerMaxShield,
+                phaseMult: hitEntry * moveMult,
+                chargeTurn: hadChargeTurn,
+                stanceCounter: player.stanceCounter ?? 0
+            });
+            enrage = atkResult.enrage;
+            attackDown = atkResult.attackDown;
+            absorbFraction = atkResult.absorbFraction;
+
+            const hitDmg = atkResult.dmg;
+            const hitShDmg = moveCfg.bypassShield ? 0 : atkResult.shDmg;
+            const hitHpDmg = moveCfg.bypassShield ? atkResult.dmg : atkResult.hpDmg;
+
+            player.shield = Math.max(0, player.shield - hitShDmg);
+            player.health = Math.max(0, player.health - hitHpDmg);
+
+            if (triggerLastStanceIfNeeded(player)) {
+                triggeredLastStance = true;
+            }
+
+            hits.push({ dmg: hitDmg, shDmg: hitShDmg, hpDmg: hitHpDmg });
+            dmg += hitDmg;
+            shDmg += hitShDmg;
+            hpDmg += hitHpDmg;
+        }
+
+        if (moveCfg.applyStatus) {
+            appliedPlayerStatus = applyEnemyStatusAttack(player, enemy);
+            if (appliedPlayerStatus?.type === "weaken") {
+                appliedWeakenThisTurn = true;
+            }
+        }
+
+        if (variantCfg.leechPct) {
+            leechHeal = Math.round(dmg * variantCfg.leechPct);
+            enemy.health = Math.min(enemy.maxHP, enemy.health + leechHeal);
+        }
+    } else if (moveCfg.shieldGainPct) {
+        guardShieldGain = Math.round((enemy.maxShield ?? 0) * moveCfg.shieldGainPct);
+        enemy.shield = Math.min(enemy.maxShield ?? 0, (enemy.shield ?? 0) + guardShieldGain);
+    } else if (moveCfg.charge) {
+        enemy.charging = true;
+        heavyWeak = "charging";
+        const minChargeShield = Math.round(
+            (enemy.maxShield ?? 0) * (balance.enemy.strikerChargeShieldPct ?? 0.25)
+        );
+        const curShield = enemy.shield ?? 0;
+        if (curShield < minChargeShield) {
+            chargeShieldGain = minChargeShield - curShield;
+            enemy.shield = minChargeShield;
+        }
+    }
+
+    let regen = 0;
+    if (variantCfg.shieldRegenPct) {
+        regen = Math.round(enemy.maxShield * variantCfg.shieldRegenPct);
+        enemy.shield = Math.min(enemy.maxShield, enemy.shield + regen);
+    }
+
+    const endStatuses = finalizeEnemyTurnStatuses({
+        player,
+        enemy,
+        triggeredLastStance,
+        appliedWeakenThisTurn
+    });
+
+    return {
+        variant: enemy.variant || "grunt",
+        move,
+        hits,
+        phase: move,
+        heavyWeak,
+        attacking,
+        enemyDiedFromDot: false,
+        enemyDotTicks,
+        chargeShieldGain,
+        guardShieldGain,
+        chargeTurn: hadChargeTurn,
+        stance: hadStance,
+        triggeredLastStance: endStatuses.triggeredLastStance,
+        leechHeal,
+        regen,
+        appliedPlayerStatus,
+        playerDotTicks: endStatuses.playerDotTicks,
+        attack: enemy.attack ?? 0,
+        enrage,
+        attackDown,
+        absorbFraction,
+        dmg,
+        shDmg,
+        hpDmg
+    };
+}
+
+/**
  * Execute full enemy turn order:
  * 0. Enemy burn/poison DOT ticks before enemy acts (unless handled pre-animation via skipEnemyDot)
  * 1. turnK += 1
- * 2. Variant cycle (striker): phase 1 normal, phase 2 skip + charging (+ min charge shield), phase 0 heavy/weak/normal
- * 3. Direct damage + elemental hit-count status application + Last Stance check
+ * 2. Moves branch (when enemy.moves?.length) OR legacy variant cycle (striker/tank/leech/etc.)
+ * 3. Direct damage + status application + Last Stance check
  * 4. Leech heal & Tank shield regen
  * 5. Decrement attack_up / weaken (hero) and attack_down (enemy)
  * 6. Player burn/poison DOT ticks (straight to HP; clamped if Last Stance triggered this turn)
@@ -278,12 +444,15 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
     if ((enemy.health ?? 0) <= 0) {
         return {
             variant: enemy.variant || "grunt",
+            move: null,
+            hits: [],
             phase: "none",
             heavyWeak: "none",
             attacking: false,
             enemyDiedFromDot: true,
             enemyDotTicks,
             chargeShieldGain: 0,
+            guardShieldGain: 0,
             chargeTurn: Boolean(player.chargeTurn),
             stance: (player.stanceCounter ?? 0) > 0,
             triggeredLastStance: false,
@@ -299,6 +468,10 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
             shDmg: 0,
             hpDmg: 0
         };
+    }
+
+    if (enemy.moves?.length) {
+        return executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks });
     }
 
     enemy.turnK = (enemy.turnK ?? 0) + 1;
@@ -398,35 +571,31 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
         enemy.shield = Math.min(enemy.maxShield, enemy.shield + regen);
     }
 
-    decrementAttackStatuses(player, enemy, { skipPlayerWeaken: appliedWeakenThisTurn });
-
-    const playerDotTicks = tickDotDamageSync(player);
-    if (triggeredLastStance) {
-        player.health = Math.max(1, player.health);
-    } else if (playerDotTicks.length > 0 && triggerLastStanceIfNeeded(player)) {
-        triggeredLastStance = true;
-    }
-
-    if ((player.stanceCounter ?? 0) > 0) {
-        player.stanceCounter -= 1;
-    }
-    player.chargeTurn = false;
+    const endStatuses = finalizeEnemyTurnStatuses({
+        player,
+        enemy,
+        triggeredLastStance,
+        appliedWeakenThisTurn
+    });
 
     return {
         variant: enemy.variant || "grunt",
+        move: null,
+        hits: attacking ? [{ dmg, shDmg, hpDmg }] : [],
         phase,
         heavyWeak,
         attacking,
         enemyDiedFromDot: false,
         enemyDotTicks,
         chargeShieldGain,
+        guardShieldGain: 0,
         chargeTurn: hadChargeTurn,
         stance: hadStance,
-        triggeredLastStance,
+        triggeredLastStance: endStatuses.triggeredLastStance,
         leechHeal,
         regen,
         appliedPlayerStatus,
-        playerDotTicks,
+        playerDotTicks: endStatuses.playerDotTicks,
         attack: enemy.attack ?? 0,
         enrage,
         attackDown,

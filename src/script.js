@@ -1,3 +1,5 @@
+import "@fontsource/pixelify-sans/400.css";
+import "@fontsource/pixelify-sans/700.css";
 import BootScene from "./scenes/bootScene.js";
 import StartScene from "./scenes/start.js";
 import LevelsScene from "./scenes/levels.js";

@@ -94,9 +94,35 @@ export default class BootScene extends Phaser.Scene {
         this.load.image('exit', '/src/assets/UI/exit.png');
         this.load.image('potion', '/src/assets/UI/potion.png');
         this.load.image('resume2', '/src/assets/UI/forW.png');
+
+        // --- Shared UI Kit Assets ---
+        this.load.image('panel_stone', '/src/assets/UI/kit/panel_stone.png');
+        this.load.image('btn_base', '/src/assets/UI/kit/btn_base.png');
+        this.load.image('title_plate', '/src/assets/UI/kit/title_plate.png');
+        this.load.image('divider', '/src/assets/UI/kit/divider.png');
+        this.load.image('icon_fire', '/src/assets/UI/kit/icon_fire.png');
+        this.load.image('icon_water', '/src/assets/UI/kit/icon_water.png');
+        this.load.image('icon_wind', '/src/assets/UI/kit/icon_wind.png');
+        this.load.image('icon_earth', '/src/assets/UI/kit/icon_earth.png');
+        this.load.image('star_on', '/src/assets/UI/kit/star_on.png');
+        this.load.image('star_off', '/src/assets/UI/kit/star_off.png');
     }
 
-    create() {
+    async create() {
+        try {
+            if (document?.fonts?.load) {
+                await Promise.race([
+                    Promise.all([
+                        document.fonts.load('16px "Pixelify Sans"'),
+                        document.fonts.load('700 32px "Pixelify Sans"')
+                    ]),
+                    new Promise((resolve) => setTimeout(resolve, 1500))
+                ]);
+            }
+        } catch {
+            // Fall back to Arial if font loading fails
+        }
+        if (!this.sys?.isActive()) return;
         this.scene.start('StartScene');
     }
 }

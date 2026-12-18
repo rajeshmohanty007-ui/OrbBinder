@@ -1,22 +1,99 @@
 [
     {
-        "name": "Elder Creeper",
-        "variant": "striker",
-        "health": 385,
-        "shield": 255,
-        "element": "earth",
-        "attack": 28,
-        "absorption": 0.68,
-        "reward": 30
+        "name": "Fodder",
+        "tier": "fodder",
+        "variant": "grunt",
+        "health": 95,
+        "shield": 48,
+        "element": "wind",
+        "attack": 31,
+        "absorption": 0.608,
+        "reward": 4,
+        "moves": [
+            "strike"
+        ]
     },
     {
-        "name": "Prismatic Overlord",
-        "variant": "resistant",
-        "health": 430,
-        "shield": 285,
+        "name": "Soldier",
+        "tier": "soldier",
+        "variant": "grunt",
+        "health": 150,
+        "shield": 82,
+        "element": "water",
+        "attack": 39,
+        "absorption": 0.608,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Soldier",
+        "tier": "soldier",
+        "variant": "grunt",
+        "health": 150,
+        "shield": 82,
         "element": "fire",
-        "attack": 33,
-        "absorption": 0.68,
-        "reward": 30
+        "attack": 39,
+        "absorption": 0.608,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 231,
+        "shield": 136,
+        "element": "earth",
+        "attack": 51,
+        "absorption": 0.608,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 231,
+        "shield": 136,
+        "element": "wind",
+        "attack": 51,
+        "absorption": 0.608,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Boss",
+        "tier": "boss",
+        "variant": "grunt",
+        "health": 367,
+        "shield": 231,
+        "element": "water",
+        "attack": 59,
+        "absorption": 0.608,
+        "reward": 14,
+        "moves": [
+            "barrage",
+            "charge",
+            "heavy",
+            "pierce",
+            "hex",
+            "guard"
+        ]
     }
 ]

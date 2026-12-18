@@ -44,6 +44,8 @@ export function buildEnemyState(enemyData = {}) {
 
     return {
         name: enemyData.name ?? "Creeper",
+        tier: enemyData.tier ?? null,
+        moves: Array.isArray(enemyData.moves) ? [...enemyData.moves] : null,
         variant,
         variantConfig,
         maxHP,

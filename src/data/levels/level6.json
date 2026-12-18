@@ -1,22 +1,84 @@
 [
     {
-        "name": "Zephyr Scout",
-        "variant": "striker",
-        "health": 360,
-        "shield": 235,
+        "name": "Fodder",
+        "tier": "fodder",
+        "variant": "grunt",
+        "health": 84,
+        "shield": 42,
         "element": "wind",
-        "attack": 25,
-        "absorption": 0.6,
-        "reward": 22
+        "attack": 30,
+        "absorption": 0.56,
+        "reward": 4,
+        "moves": [
+            "strike"
+        ]
     },
     {
-        "name": "Gale Warden",
-        "variant": "tank",
-        "health": 370,
-        "shield": 245,
+        "name": "Soldier",
+        "tier": "soldier",
+        "variant": "grunt",
+        "health": 132,
+        "shield": 72,
+        "element": "water",
+        "attack": 37,
+        "absorption": 0.56,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 204,
+        "shield": 120,
+        "element": "fire",
+        "attack": 50,
+        "absorption": 0.56,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 204,
+        "shield": 120,
+        "element": "earth",
+        "attack": 50,
+        "absorption": 0.56,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
+    },
+    {
+        "name": "Boss",
+        "tier": "boss",
+        "variant": "grunt",
+        "health": 324,
+        "shield": 204,
         "element": "wind",
-        "attack": 31,
-        "absorption": 0.6,
-        "reward": 22
+        "attack": 57,
+        "absorption": 0.56,
+        "reward": 14,
+        "moves": [
+            "barrage",
+            "charge",
+            "heavy",
+            "pierce",
+            "hex",
+            "guard"
+        ]
     }
 ]

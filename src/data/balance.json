@@ -20,6 +20,16 @@
   "legacy": { "linearRate": 0.05, "threshold": 5, "growth": 1.15 },
   "special": { "startTurn": 2, "surgeChance": 0.22, "wardChance": 0.12, "surgeMult": 2.0, "wardMult": 0.5 },
   "enemy": { "heavyMult": 2.0, "staggerWeakMult": 0.75, "resistMult": 0.6, "maxAbsorption": 0.85, "strikerChargeShieldPct": 0.25 },
+  "enemyMoves": {
+    "strike":  { "hits": [1.0] },
+    "barrage": { "hits": [0.55, 0.55] },
+    "pierce":  { "hits": [0.75], "bypassShield": true },
+    "hex":     { "hits": [0.5],  "applyStatus": true },
+    "guard":   { "hits": [],     "shieldGainPct": 0.30 },
+    "charge":  { "hits": [],     "charge": true },
+    "heavy":   { "hits": [1.0],  "heavy": true }
+  },
+  "recovery": { "shield": 45, "health": 4 },
   "enemyStatusAttacks": {
     "applyEveryNthHit": 2,
     "fire":  { "type": "burn",         "value": 6,    "duration": 3, "for": "hero" },

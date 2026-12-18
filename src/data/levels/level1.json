@@ -1,22 +1,62 @@
 [
     {
-        "name": "Creeper",
+        "name": "Fodder",
+        "tier": "fodder",
         "variant": "grunt",
-        "health": 250,
-        "shield": 155,
-        "element": "earth",
-        "attack": 15,
+        "health": 70,
+        "shield": 35,
+        "element": "water",
+        "attack": 29,
         "absorption": 0.5,
-        "reward": 12
+        "reward": 4,
+        "moves": [
+            "strike"
+        ]
     },
     {
-        "name": "Creeper",
+        "name": "Fodder",
+        "tier": "fodder",
         "variant": "grunt",
-        "health": 295,
-        "shield": 185,
-        "element": "earth",
-        "attack": 17,
+        "health": 70,
+        "shield": 35,
+        "element": "fire",
+        "attack": 29,
         "absorption": 0.5,
-        "reward": 12
+        "reward": 4,
+        "moves": [
+            "strike"
+        ]
+    },
+    {
+        "name": "Soldier",
+        "tier": "soldier",
+        "variant": "grunt",
+        "health": 110,
+        "shield": 60,
+        "element": "earth",
+        "attack": 36,
+        "absorption": 0.5,
+        "reward": 6,
+        "moves": [
+            "strike",
+            "barrage"
+        ]
+    },
+    {
+        "name": "Elite",
+        "tier": "elite",
+        "variant": "grunt",
+        "health": 170,
+        "shield": 100,
+        "element": "wind",
+        "attack": 48,
+        "absorption": 0.5,
+        "reward": 9,
+        "moves": [
+            "strike",
+            "pierce",
+            "hex",
+            "guard"
+        ]
     }
 ]

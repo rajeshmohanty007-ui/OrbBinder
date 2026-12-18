@@ -57,7 +57,7 @@ export default class BeamUI {
         this.shop = new Shop(this);
         this.partRender = new PartRender(this);
         this.messageSystem = new MessageSystem(this.scene);
-        this.timer = new Timer(this.scene, 250, 530, 500, 10, balance.turnTimerSeconds * 1000, 0xfff000, () => {
+        this.timer = new Timer(this.scene, 368, 506, 264, 12, balance.turnTimerSeconds * 1000, 0xffd27a, () => {
             this.timer.hide();
             if (!this.scene?.sys?.isActive() || this.scene.isGameEnding) return;
             if (this.beam.core) {

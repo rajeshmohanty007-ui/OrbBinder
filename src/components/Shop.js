@@ -66,7 +66,8 @@ export default class Shop {
             wordWrap: { width: 192 }
         }).setOrigin(0, 0);
 
-        this.buyBtn = makeButton(this.scene, 196, 138, "Buy", {
+        const phaserScene = this.scene.scene || this.scene;
+        this.buyBtn = makeButton(phaserScene, 196, 138, "Buy", {
             w: 184,
             h: 44,
             variant: "primary",
@@ -126,9 +127,10 @@ export default class Shop {
         this.shopElement.setTexture(el.texture.key, el.frame.name);
         this.shopElement.setDisplaySize(64, 64);
 
+        const phaserScene = this.scene.scene || this.scene;
         const elKey = currentElement?.element;
         const elIconKey = ELEMENT_ICON_KEYS[elKey];
-        if (elIconKey && this.scene.textures.exists(elIconKey)) {
+        if (elIconKey && phaserScene.textures?.exists(elIconKey)) {
             this.elBadgeIcon.setTexture(elIconKey).setDisplaySize(20, 20).setVisible(true);
             this.statIcon.setTexture(elIconKey).setDisplaySize(16, 16).setVisible(true);
         } else {

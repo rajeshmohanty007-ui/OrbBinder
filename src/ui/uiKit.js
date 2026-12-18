@@ -36,13 +36,14 @@ const VARIANT_STYLES = {
  * @returns {Phaser.GameObjects.Container}
  */
 export function makePanel(scene, x, y, w, h, opts = {}) {
+    const phaserScene = scene?.textures ? scene : (scene?.scene || scene);
     const { alpha = 1, tint = null, originX = 0.5, originY = 0.5 } = opts;
-    const container = scene.add.container(x, y);
+    const container = phaserScene.add.container(x, y);
     const offsetX = (0.5 - originX) * w;
     const offsetY = (0.5 - originY) * h;
 
-    if (SUPPORTS_NINESLICE && scene.textures.exists("panel_stone") && typeof scene.add.nineslice === "function") {
-        const bg = scene.add.nineslice(offsetX, offsetY, "panel_stone", null, w, h, 12, 12, 12, 12);
+    if (SUPPORTS_NINESLICE && phaserScene.textures?.exists("panel_stone") && typeof phaserScene.add.nineslice === "function") {
+        const bg = phaserScene.add.nineslice(offsetX, offsetY, "panel_stone", null, w, h, 12, 12, 12, 12);
         bg.setOrigin(0.5);
         bg.setAlpha(alpha);
         if (tint !== null) bg.setTint(tint);
@@ -83,21 +84,22 @@ export function makeButton(scene, x, y, label, opts = {}) {
         fontSize = null
     } = opts;
 
+    const phaserScene = scene?.textures ? scene : (scene?.scene || scene);
     const btnW = Math.max(44, w);
     const btnH = Math.max(44, h);
     const styleCfg = VARIANT_STYLES[variant] || VARIANT_STYLES.primary;
 
-    const container = scene.add.container(x, y);
-    const inner = scene.add.container(0, 0);
+    const container = phaserScene.add.container(x, y);
+    const inner = phaserScene.add.container(0, 0);
     container.add(inner);
 
     let bg;
-    if (SUPPORTS_NINESLICE && scene.textures.exists("btn_base") && typeof scene.add.nineslice === "function") {
-        bg = scene.add.nineslice(0, 0, "btn_base", null, btnW, btnH, 10, 10, 10, 10);
+    if (SUPPORTS_NINESLICE && phaserScene.textures?.exists("btn_base") && typeof phaserScene.add.nineslice === "function") {
+        bg = phaserScene.add.nineslice(0, 0, "btn_base", null, btnW, btnH, 10, 10, 10, 10);
         bg.setOrigin(0.5);
         bg.setTint(styleCfg.normalTint);
     } else {
-        bg = scene.add.rectangle(0, 0, btnW, btnH, hexToInt(colors.panelFill), 1);
+        bg = phaserScene.add.rectangle(0, 0, btnW, btnH, hexToInt(colors.panelFill), 1);
         bg.setStrokeStyle(2, hexToInt(variant === "danger" ? colors.danger : colors.panelEdge), 1);
     }
     inner.add(bg);
@@ -108,10 +110,10 @@ export function makeButton(scene, x, y, label, opts = {}) {
         ...(fontSize ? { fontSize: typeof fontSize === "number" ? `${fontSize}px` : fontSize } : {})
     };
 
-    const textObj = scene.add.text(0, 0, label, labelStyle).setOrigin(0.5);
+    const textObj = phaserScene.add.text(0, 0, label, labelStyle).setOrigin(0.5);
     let iconObj = null;
-    if (icon && scene.textures.exists(icon)) {
-        iconObj = scene.add.image(0, 0, icon).setOrigin(0.5);
+    if (icon && phaserScene.textures?.exists(icon)) {
+        iconObj = phaserScene.add.image(0, 0, icon).setOrigin(0.5);
         const iconSize = Math.min(24, btnH - 16);
         iconObj.setDisplaySize(iconSize, iconSize);
         const gap = spacing.xs;
@@ -218,11 +220,12 @@ export function makeButton(scene, x, y, label, opts = {}) {
  * @returns {Phaser.GameObjects.Container}
  */
 export function makeTitle(scene, x, y, text, opts = {}) {
+    const phaserScene = scene?.textures ? scene : (scene?.scene || scene);
     const { w = 320, h = 64, color = colors.highlight, fontSize = "32px" } = opts;
-    const container = scene.add.container(x, y);
+    const container = phaserScene.add.container(x, y);
 
-    if (scene.textures.exists("title_plate")) {
-        const plate = scene.add.image(0, 0, "title_plate").setOrigin(0.5);
+    if (phaserScene.textures?.exists("title_plate")) {
+        const plate = phaserScene.add.image(0, 0, "title_plate").setOrigin(0.5);
         plate.setDisplaySize(w, h);
         container.add(plate);
         container.plate = plate;

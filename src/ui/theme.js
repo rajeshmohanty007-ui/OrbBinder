@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 import visuals from "../data/visuals.json";
 
 /**
@@ -21,6 +22,7 @@ export const colors = {
 };
 
 export const FONT_FAMILY = "'Pixelify Sans', Arial, sans-serif";
+export const CLEAN_FONT_FAMILY = "Inter, 'Segoe UI', Roboto, Arial, sans-serif";
 
 export const textStyles = {
     TITLE: {
@@ -54,20 +56,101 @@ export const textStyles = {
         }
     },
     SMALL: {
-        fontFamily: FONT_FAMILY,
-        fontSize: "14px",
+        fontFamily: CLEAN_FONT_FAMILY,
+        fontSize: "12px",
         color: colors.text,
         stroke: "#090d16",
-        strokeThickness: 3,
-        shadow: {
-            offsetX: 0,
-            offsetY: 1,
-            color: "#050810",
-            blur: 0,
-            fill: true
-        }
+        strokeThickness: 2
+    },
+    CLEAN: {
+        fontFamily: CLEAN_FONT_FAMILY,
+        fontSize: "12px",
+        color: colors.text,
+        stroke: "#090d16",
+        strokeThickness: 2
     }
 };
+
+/**
+ * Compute crisp text backing resolution matching devicePixelRatio and Scale Manager display zoom.
+ * @param {Phaser.Scene} scene
+ * @returns {number}
+ */
+export function getCleanTextResolution(scene) {
+    const dpr = (typeof window !== "undefined" && Number.isFinite(window.devicePixelRatio))
+        ? window.devicePixelRatio
+        : 1;
+    const canvas = scene?.sys?.game?.canvas;
+    const baseW = scene?.scale?.width || 960;
+    const displayScale = (canvas && canvas.clientWidth > 0 && baseW > 0)
+        ? (canvas.clientWidth / baseW)
+        : 1;
+    return Math.min(4, Math.max(1, Number((dpr * Math.max(1, displayScale)).toFixed(2))));
+}
+
+/**
+ * Apply linear texture filtering and current display resolution to a clean Text object.
+ * Leaves icon/sprite textures untouched (nearest-neighbour).
+ * @param {Phaser.Scene} scene
+ * @param {Phaser.GameObjects.Text} textObj
+ */
+export function configureCleanText(scene, textObj) {
+    if (!textObj || !textObj.active) return textObj;
+    const res = getCleanTextResolution(scene);
+    textObj.setResolution?.(res);
+    const linear = Phaser?.Textures?.FilterMode?.LINEAR;
+    if (linear !== undefined) {
+        textObj.texture?.setFilter?.(linear);
+    }
+    return textObj;
+}
+
+/**
+ * Shared HUD text factory supporting two styles:
+ * - "pixel": Pixelify Sans for big headlines (HP/SP, coins, FIRE, CHARGE, PAUSED)
+ * - "clean": System sans stack with crisp DPR/Scale resolution and linear filtering
+ * @param {Phaser.Scene} scene
+ * @param {number} x
+ * @param {number} y
+ * @param {string} content
+ * @param {"pixel"|"clean"} [variant]
+ * @param {object} [styleOverrides]
+ */
+export function makeText(scene, x, y, content, variant = "clean", styleOverrides = {}) {
+    const baseStyle = variant === "pixel"
+        ? textStyles.LABEL
+        : textStyles.CLEAN;
+    const merged = { ...baseStyle, ...styleOverrides };
+    const textObj = scene.add.text(x, y, content, merged);
+    textObj.setData?.("textVariant", variant);
+
+    if (variant === "clean") {
+        configureCleanText(scene, textObj);
+        if (!scene._cleanTexts) {
+            scene._cleanTexts = new Set();
+        }
+        scene._cleanTexts.add(textObj);
+        textObj.once?.("destroy", () => {
+            scene._cleanTexts?.delete(textObj);
+        });
+    }
+    return textObj;
+}
+
+/**
+ * Re-apply resolution and linear filtering to all tracked clean Text objects on resize.
+ * @param {Phaser.Scene} scene
+ */
+export function refreshCleanTexts(scene) {
+    if (!scene?._cleanTexts) return;
+    for (const txt of scene._cleanTexts) {
+        if (txt && txt.active) {
+            configureCleanText(scene, txt);
+        } else {
+            scene._cleanTexts.delete(txt);
+        }
+    }
+}
 
 export const spacing = {
     unit: 8,

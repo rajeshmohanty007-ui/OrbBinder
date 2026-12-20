@@ -1,4 +1,7 @@
 import Phaser from "phaser";
+import visuals from "../data/visuals.json";
+import { hexToInt } from "../ui/theme.js";
+import { getSetting } from "../ui/settings.js";
 
 export default class Particles {
     constructor(scene) {
@@ -187,6 +190,58 @@ export default class Particles {
             if (emitter.active) {
                 emitter.destroy();
             }
+        });
+    }
+
+    /**
+     * Placeholder elemental burst around the hero when a Legacy tier activates.
+     * Uses existing 'particles' / 'particles2' spritesheets tinted by element color.
+     */
+    playLegacyActivation(target, element, tier = 1) {
+        if (!this.scene?.sys?.isActive() || !target?.active) return;
+        const elHex = visuals.elementColors?.[element] || "#ffd27a";
+        const elTint = hexToInt(elHex);
+        const reduceFlashing = Boolean(getSetting("reduceFlashing"));
+        const x = target.x;
+        const y = target.y;
+        const count = reduceFlashing ? 8 : (tier >= 2 ? 22 : 14);
+
+        const cfg = element === "fire"
+            ? {
+                key: 'particles2',
+                opts: {
+                    anim: 'fire_particle',
+                    tint: elTint,
+                    lifespan: { min: 350, max: 650 },
+                    speedX: { min: -55, max: 55 },
+                    speedY: { min: -85, max: -20 },
+                    scale: { start: tier >= 2 ? 2.4 : 1.9, end: 0.4 },
+                    alpha: { start: 0.95, end: 0 },
+                    emitting: false,
+                    blendMode: 'ADD'
+                }
+            }
+            : {
+                key: 'particles',
+                opts: {
+                    frame: [0, 1, 2, 3],
+                    tint: elTint,
+                    lifespan: { min: 380, max: 680 },
+                    speed: { min: 35, max: tier >= 2 ? 110 : 80 },
+                    angle: element === "earth" ? { min: 210, max: 330 } : { min: 0, max: 360 },
+                    gravityY: element === "earth" ? 120 : (element === "water" ? 60 : -30),
+                    scale: { start: tier >= 2 ? 2.2 : 1.7, end: 0.3 },
+                    alpha: { start: 0.95, end: 0 },
+                    emitting: false,
+                    blendMode: 'ADD'
+                }
+            };
+
+        const emitter = this.scene.add.particles(x, y, cfg.key, cfg.opts);
+        emitter.setDepth(14);
+        emitter.explode(count);
+        this.scene.time.delayedCall(750, () => {
+            if (emitter.active) emitter.destroy();
         });
     }
 }

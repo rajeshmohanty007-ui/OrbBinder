@@ -15,6 +15,19 @@ export function getElementMultiplier(attackerElement, defenderElement) {
 }
 
 /**
+ * Compute legacy tier directly from balance.legacy config (no hardcoded UI thresholds):
+ * - Tier 0: count <= 0 (no bonus)
+ * - Tier 1: 1 <= count <= threshold (linear +linearRate per stack)
+ * - Tier 2: count > threshold (exponential growth^...)
+ */
+export function getLegacyTier(count = 0) {
+    const threshold = balance.legacy?.threshold ?? 5;
+    if (count <= 0) return 0;
+    if (count <= threshold) return 1;
+    return 2;
+}
+
+/**
  * Compute raw legacy multiplier for counter n.
  */
 export function getLegacyMultiplier(n = 0) {
@@ -72,7 +85,6 @@ export function rollSpecialTurn(turnInFight, rng = Math.random) {
 export function calculateBeamDamage({
     core,
     particle,
-    ring,
     playerStatus = [],
     enemy = {},
     charged = false,
@@ -85,10 +97,8 @@ export function calculateBeamDamage({
         return {
             core: core ?? null,
             particle: particle ?? null,
-            ring: ring ?? null,
             base: 0,
             particleBonus: 0,
-            ringDmg: 0,
             resonance: false,
             attackUp: false,
             weakened: false,
@@ -107,13 +117,11 @@ export function calculateBeamDamage({
     }
 
     const particleData = particle ? db.particle[particle] : null;
-    const ringData = ring ? db.rings[ring] : null;
 
     const base = coreData.damage;
     const particleBonus = particleData?.damage ? base * (particleData.damage / 100) : 0;
-    const ringDmg = ringData?.damage ?? 0;
 
-    let sub = base + particleBonus + ringDmg;
+    let sub = base + particleBonus;
 
     const resonance = Boolean(particleData && particleData.element === coreData.element);
     if (resonance) {
@@ -180,10 +188,8 @@ export function calculateBeamDamage({
     return {
         core: core ?? null,
         particle: particle ?? null,
-        ring: ring ?? null,
         base,
         particleBonus,
-        ringDmg,
         resonance,
         attackUp,
         weakened,
@@ -606,6 +612,6 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
     };
 }
 
-export default async function Calc(core, particle, ring, playerStatus = [], enemy = {}, extras = {}) {
-    return calculateBeamDamage({ core, particle, ring, playerStatus, enemy, ...extras });
+export default async function Calc(core, particle, playerStatus = [], enemy = {}, extras = {}) {
+    return calculateBeamDamage({ core, particle, playerStatus, enemy, ...extras });
 }

@@ -9,7 +9,7 @@
   "playerMaxShield": 100,
   "playerAbsorption": 0.5,
   "shieldAbsorption": { "lowerLimit": 0.2, "upperLimit": 0.8, "baseline": 0.5 },
-  "resonanceMultiplier": 1.25,
+  "resonanceMultiplier": 1.65,
   "enrageStartTurn": 4,
   "enragePerTurn": 0.20,
   "statusDefaultDuration": 3,

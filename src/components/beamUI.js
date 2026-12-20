@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { calculateBeamDamage } from "../data/logics/damageCalculator";
+import { calculateBeamDamage, getLegacyTier, getBeamLegacyMultiplier } from "../data/logics/damageCalculator";
 import { updateStatus, applyImmediateEffects } from "../data/logics/status";
 import { coinMapping } from "../data/coinMapping";
 import { delay } from "../utils/delay";
@@ -12,7 +12,7 @@ import MessageSystem from "../utils/MessegeSystem";
 import TextBubbleVfx from "../vfx/TextBubbleVfx";
 import Timer from "./timer";
 import { makePanel, makeButton } from "../ui/uiKit.js";
-import { colors, hexToInt, textStyles } from "../ui/theme.js";
+import { colors, hexToInt, makeText } from "../ui/theme.js";
 import { getSetting } from "../ui/settings.js";
 
 export default class BeamUI {
@@ -23,12 +23,11 @@ export default class BeamUI {
         this.container = this.scene.add.container(0, 0);
         this.beam = {
             core: null,
-            particle: null,
-            ring: null
+            particle: null
         };
         this.coreShopGen = 0;
         this.particleShopGen = 0;
-        this.ringShopGen = 0;
+        this.prevLegacyTiers = {};
         this.init();
         this.setVisible(false);
     }
@@ -44,212 +43,420 @@ export default class BeamUI {
         this.coinMap = await coinMapping();
     }
 
+    getStripLayout() {
+        const W = this.scene.scale.width;
+        const H = this.scene.scale.height;
+        const padX = Math.max(8, Math.round(W * 0.008));
+
+        // Derive upper strip limit from GameScene ground/feet Y + safe margin
+        const gs = this.scene.scene?.get?.('GameScene');
+        const feetY = typeof gs?.getFeetScreenY === 'function' ? gs.getFeetScreenY() : Math.round(H * 0.69);
+        const safeMargin = Math.max(20, Math.round(H * 0.038));
+        const maxStripY = Math.round(feetY + safeMargin);
+        const maxStripH = Math.max(88, H - maxStripY);
+
+        // Target ~18-20% of screen height, clamped safely below feet line
+        const stripH = Math.min(maxStripH, Math.round(H * 0.20));
+        const stripY = H - stripH;
+
+        const rowGap = 4;
+        const padY = 8;
+        const selGap = 4;
+
+        const legacyW = Math.max(38, Math.round(W * 0.052));
+        const estW = Math.max(42, Math.round(W * 0.052));
+        const fireW = Math.max(60, Math.round(W * 0.079));
+        const chargeW = Math.max(60, Math.round(W * 0.077));
+        const minDetailsW = Math.max(144, Math.round(W * 0.19));
+
+        // 7 square slots total across width: 2 tray sockets + 1 reroll + 4 option tiles
+        const fixedNonTileW = legacyW + estW + fireW + chargeW + minDetailsW + 52;
+        const maxByWidth = Math.floor((W - padX * 2 - fixedNonTileW) / 7);
+        const maxByHeight = Math.floor((stripH - padY - rowGap) / 2);
+        const tileSize = Math.max(38, Math.min(48, maxByWidth, maxByHeight));
+
+        // Far left: reserved Legacy slot (unchanged)
+        const legacyH = stripH - 12;
+        const legacyX = padX;
+        const legacyY = stripY + 6;
+
+        // Left tray: Core & Particle sockets matching tileSize + DMG chip + FIRE/CHARGE
+        const socketSize = tileSize;
+        const socketY = stripY + Math.round(stripH * 0.5);
+        const coreSocketX = legacyX + legacyW + 6 + Math.round(socketSize * 0.5);
+        const particleSocketX = coreSocketX + socketSize + 5;
+
+        const estH = Math.min(52, stripH - 16);
+        const estX = particleSocketX + Math.round(socketSize * 0.5) + 6 + Math.round(estW * 0.5);
+        const estY = stripY + Math.round(stripH * 0.5);
+
+        const actionH = 44;
+        const actionY = stripY + Math.round(stripH * 0.5);
+        const fireX = estX + Math.round(estW * 0.5) + 6 + Math.round(fireW * 0.5);
+        const chargeX = fireX + Math.round(fireW * 0.5) + 5 + Math.round(chargeW * 0.5);
+
+        // Right selection area: reroll + 4 square tiles per row, flush right
+        const rerollW = tileSize;
+        const row1Y = stripY + Math.round((stripH - (tileSize * 2 + rowGap)) * 0.5);
+        const row2Y = row1Y + tileSize + rowGap;
+        const tilesRowW = 4 * tileSize + 3 * selGap;
+        const selStartX = W - padX - tilesRowW;
+        const rerollX = selStartX - 5 - rerollW;
+
+        // Fixed Details Panel in the middle between Fire/Charge and the tiles
+        const trayRight = chargeX + Math.round(chargeW * 0.5);
+        const detailsX = trayRight + 8;
+        const detailsY = stripY + 6;
+        const detailsW = Math.max(120, rerollX - 8 - detailsX);
+        const detailsH = stripH - 12;
+
+        return {
+            W,
+            H,
+            feetY,
+            safeMargin,
+            stripH,
+            stripY,
+            padX,
+            tileSize,
+            rowGap,
+            legacyX,
+            legacyY,
+            legacyW,
+            legacyH,
+            socketSize,
+            socketY,
+            coreSocketX,
+            particleSocketX,
+            estW,
+            estH,
+            estX,
+            estY,
+            fireW,
+            chargeW,
+            actionH,
+            actionY,
+            fireX,
+            chargeX,
+            detailsX,
+            detailsY,
+            detailsW,
+            detailsH,
+            row1Y,
+            row2Y,
+            rerollX,
+            rerollW,
+            selStartX,
+            selGap
+        };
+    }
+
     init() {
         this.coinLoad();
 
         this.data = this.scene.cache.json.get('db');
         this.cores = ["pyro", "blaze", "magma", "litho", "stone", "flora", "gale", "cyclone", "tornado", "flood", "aqua", "hydro"];
         this.particles = ["amber", "cinder", "ash", "waves", "foam", "rain", "zephyr", "gust", "draft", "leaves", "sand", "fossil"];
-        this.rings = ["yellow", "purple", "black"];
 
         this.textBubbleVfx = new TextBubbleVfx(this.scene);
         this.selectionSystem = new SelectionSystem(this);
         this.shop = new Shop(this);
         this.partRender = new PartRender(this);
         this.messageSystem = new MessageSystem(this.scene);
-        this.timer = new Timer(this.scene, 368, 506, 264, 12, balance.turnTimerSeconds * 1000, 0xffd27a, () => {
-            this.timer.hide();
-            if (!this.scene?.sys?.isActive() || this.scene.isGameEnding) return;
-            if (this.beam.core) {
-                this.beamAnimation();
-            } else {
-                this.refundSlottedParts();
-                this.scene.events.emit('Enemy-turn');
+
+        const L = this.getStripLayout();
+        this.timer = new Timer(
+            this.scene,
+            L.padX,
+            L.stripY - 5,
+            L.W - L.padX * 2,
+            4,
+            balance.turnTimerSeconds * 1000,
+            0xffd27a,
+            () => {
+                this.timer.hide();
+                if (!this.scene?.sys?.isActive() || this.scene.isGameEnding) return;
+                if (this.beam.core) {
+                    this.beamAnimation();
+                } else {
+                    this.refundSlottedParts();
+                    this.scene.events.emit('Enemy-turn');
+                }
             }
-        });
+        );
 
         this.buildUI();
     }
 
+    drawSocket(gfx, cx, cy, size) {
+        const half = size / 2;
+        gfx.fillStyle(0x090d16, 0.96);
+        gfx.fillRect(cx - half, cy - half, size, size);
+        gfx.lineStyle(1, hexToInt(colors.panelEdge), 0.55);
+        gfx.strokeRect(cx - half, cy - half, size, size);
+    }
+
+    /**
+     * Reroll button reusing the original gold square RefreshBtn frame with small bottom-right cost badge (no box).
+     */
+    createRerollButton(rowType, x, y, size) {
+        const c = this.scene.add.container(x, y);
+        const icon = this.scene.add.image(size / 2, size / 2, 'refreshBtn').setOrigin(0.5);
+        icon.setDisplaySize(size, size);
+        const nearest = Phaser?.Textures?.FilterMode?.NEAREST;
+        if (nearest !== undefined) {
+            icon.texture?.setFilter?.(nearest);
+        }
+
+        const costTxt = makeText(this.scene, size - 3, size - 2, String(balance.rerollCost), "clean", {
+            fontSize: "11px",
+            fontStyle: "bold",
+            color: colors.highlight,
+            strokeThickness: 3
+        }).setOrigin(1, 1);
+
+        const hit = this.scene.add.zone(size / 2, size / 2, Math.max(44, size), Math.max(44, size))
+            .setInteractive({ useHandCursor: true });
+        hit.on('pointerdown', () => {
+            this.pulseIconClick(c);
+            this.rerollShop(rowType);
+        });
+
+        c.add([icon, costTxt, hit]);
+        c.icon = icon;
+        c.costTxt = costTxt;
+        c.hitZone = hit;
+        c.btnW = size;
+        c.btnH = size;
+        return c;
+    }
+
     buildUI() {
-        // Console Frame (bottom band y=340..540, 3 zones on 8px grid)
-        this.consolePanel = makePanel(this.scene, 480, 440, 960, 200);
-        const zonesG = this.scene.add.graphics();
-        // Left zone: Legacy (x=8..92)
-        zonesG.fillStyle(0x0d1220, 0.72);
-        zonesG.fillRoundedRect(-472, -92, 84, 184, 4);
-        zonesG.lineStyle(1, 0x2b3654, 0.9);
-        zonesG.strokeRoundedRect(-472, -92, 84, 184, 4);
-        // Center zone: Beam Builder (x=96..644)
-        zonesG.fillStyle(0x0d1220, 0.45);
-        zonesG.fillRoundedRect(-384, -92, 548, 184, 4);
-        zonesG.lineStyle(1, 0x2b3654, 0.8);
-        zonesG.strokeRoundedRect(-384, -92, 548, 184, 4);
-        // Right zone: Inspector/Shop (x=648..952)
-        zonesG.fillStyle(0x0d1220, 0.72);
-        zonesG.fillRoundedRect(168, -92, 304, 184, 4);
-        zonesG.lineStyle(1, 0x2b3654, 0.9);
-        zonesG.strokeRoundedRect(168, -92, 304, 184, 4);
-        // Amber accent ticks on zone dividers
-        zonesG.lineStyle(1, hexToInt(colors.panelEdge), 0.35);
-        zonesG.lineBetween(-384, -84, -384, 84);
-        zonesG.lineBetween(168, -84, 168, 84);
-        this.consolePanel.add(zonesG);
+        const L = this.getStripLayout();
 
-        // Beam maker logic
-        this.beamMakerBG = this.scene.add.rectangle(9.6, 10.8, 124.8, 124.8, 0x000000, 1).setOrigin(0, 0);
-        this.beamMaker = this.scene.add.image(0, 0, 'beamMaker');
-        this.beamMaker.setDisplaySize(144, 144);
-        this.beamMaker.setOrigin(0, 0);
-        this.beamMakerContainer = this.scene.add.container(96, 344);
+        // Bottom strip frame
+        this.consolePanel = makePanel(
+            this.scene,
+            L.W * 0.5,
+            L.stripY + L.stripH * 0.5,
+            L.W - 8,
+            L.stripH - 2,
+            { alpha: 0.96 }
+        );
+
+        this.stripDecorGfx = this.scene.add.graphics();
+        this.drawStripDecor(L);
+
+        // Reserved far-left Legacy slot (unchanged)
+        this.legacySlotLabel = makeText(
+            this.scene,
+            L.legacyX + L.legacyW * 0.5,
+            L.legacyY + 8,
+            "LEGACY",
+            "clean",
+            { fontSize: "9px", fontStyle: "bold", color: colors.muted }
+        ).setOrigin(0.5);
+
+        this.legacyIconsContainer = this.scene.add.container(L.legacyX, L.legacyY + 15);
+        this.legacyHitZone = this.scene.add.zone(
+            L.legacyX + L.legacyW * 0.5,
+            L.legacyY + L.legacyH * 0.5,
+            L.legacyW,
+            L.legacyH
+        ).setInteractive({ useHandCursor: true });
+
+        this.legacyTooltip = makeText(this.scene, L.legacyX, L.stripY - 8, "", "clean", {
+            fontSize: "12px",
+            color: colors.text,
+            backgroundColor: "#141a2bee",
+            padding: { x: 8, y: 5 }
+        }).setOrigin(0, 1);
+        this.legacyTooltip.setDepth(25);
+        this.legacyTooltip.setVisible(false);
+
+        this.legacyHitZone.on('pointerover', () => {
+            this.updateLegacyTooltip();
+            this.legacyTooltip?.setVisible(true);
+        });
+        this.legacyHitZone.on('pointerout', () => {
+            this.legacyTooltip?.setVisible(false);
+        });
+
+        // Tray socket small clean labels
+        this.coreSocketLabel = makeText(
+            this.scene,
+            L.coreSocketX,
+            L.socketY + Math.round(L.socketSize * 0.5) + 8,
+            "Core",
+            "clean",
+            { fontSize: "10px", fontStyle: "bold", color: colors.muted }
+        ).setOrigin(0.5);
+
+        this.particleSocketLabel = makeText(
+            this.scene,
+            L.particleSocketX,
+            L.socketY + Math.round(L.socketSize * 0.5) + 8,
+            "Particle",
+            "clean",
+            { fontSize: "10px", fontStyle: "bold", color: colors.muted }
+        ).setOrigin(0.5);
+
         this.midContainer = this.scene.add.container(0, 0);
-        this.beamMakerContainer.add(this.beamMakerBG);
-        this.beamMakerContainer.add(this.midContainer);
-        this.beamMakerContainer.add(this.beamMaker);
 
-        // Adding Row Reroll Buttons + cost label
-        this.refreshBtn = this.scene.add.container(336, 351);
-        this.refreshCoreBtn = this.scene.add.image(0, 0, 'refreshBtn');
-        this.refreshCoreBtn.setOrigin(0, 0);
-        this.refreshCoreBtn.setDisplaySize(48, 48);
-        this.refreshCoreBtn.on('pointerdown', () => {
-            this.pulseIconClick(this.refreshCoreBtn);
-            this.rerollShop('core');
-        });
+        // Small Estimated-Damage Chip (clean font, dimmed/blank when no core)
+        this.damageReadout = this.scene.add.container(L.estX, L.estY);
+        this.drBg = this.scene.add.graphics();
+        this.drBg.fillStyle(0x090d16, 0.94);
+        this.drBg.fillRect(-L.estW / 2, -L.estH / 2, L.estW, L.estH);
+        this.drBg.lineStyle(1, hexToInt(colors.panelEdge), 0.55);
+        this.drBg.strokeRect(-L.estW / 2, -L.estH / 2, L.estW, L.estH);
 
-        this.refreshParticleBtn = this.scene.add.image(0, 48, 'refreshBtn');
-        this.refreshParticleBtn.setOrigin(0, 0);
-        this.refreshParticleBtn.setDisplaySize(48, 48);
-        this.refreshParticleBtn.on('pointerdown', () => {
-            this.pulseIconClick(this.refreshParticleBtn);
-            this.rerollShop('particle');
-        });
-
-        // Step 6: Clear cost chip near reroll buttons
-        this.rerollChipBg = this.scene.add.graphics();
-        this.rerollChipBg.fillStyle(0x111829, 0.95);
-        this.rerollChipBg.fillRoundedRect(2, 102, 44, 28, 4);
-        this.rerollChipBg.lineStyle(1, hexToInt(colors.panelEdge), 0.65);
-        this.rerollChipBg.strokeRoundedRect(2, 102, 44, 28, 4);
-
-        this.rerollCoinIcon = this.scene.add.image(14, 116, 'pauseCoin', 1).setOrigin(0.5);
-        this.rerollCoinIcon.setDisplaySize(16, 16);
-
-        this.rerollCostText = this.scene.add.text(31, 116, String(balance.rerollCost), {
-            ...textStyles.SMALL,
-            fontStyle: 'bold',
-            color: colors.highlight
-        }).setOrigin(0.5);
-
-        this.refreshBtn.add([this.refreshCoreBtn, this.refreshParticleBtn, this.rerollChipBg, this.rerollCoinIcon, this.rerollCostText]);
-        this.updateRefreshButtons();
-
-        // Adding UI elements
-        this.coreContainer = this.scene.add.container(384, 351);
-        this.particleContainer = this.scene.add.container(384, 399);
-        this.ringContainer = this.scene.add.container(384, 447);
-        this.parts = [this.coreContainer, this.particleContainer, this.ringContainer];
-
-        // Step 2: Row headers (CORE / PARTICLE / RING)
-        this.rowLabels = this.scene.add.container(580, 0);
-        [
-            { text: "CORE", y: 375 },
-            { text: "PARTICLE", y: 423 },
-            { text: "RING", y: 471 }
-        ].forEach(({ text, y }) => {
-            const lbl = this.scene.add.text(0, y, text, {
-                ...textStyles.SMALL,
-                color: colors.muted
-            }).setOrigin(0, 0.5);
-            this.rowLabels.add(lbl);
-        });
-        this.partRender.refreshCore(this.cores, true);
-        this.partRender.refreshParticle(this.particles);
-        this.partRender.refreshRing();
-
-        // Step 4: Damage Readout card attached next to beamMaker (x=244..332)
-        this.damageReadout = this.scene.add.container(288, 416);
-        const drBg = this.scene.add.graphics();
-        drBg.fillStyle(0x111829, 0.95);
-        drBg.fillRoundedRect(-44, -68, 88, 136, 4);
-        drBg.lineStyle(1.5, hexToInt(colors.panelEdge), 0.55);
-        drBg.strokeRoundedRect(-44, -68, 88, 136, 4);
-        this.damageReadout.add(drBg);
-
-        const drTitle = this.scene.add.text(0, -52, "EST. DMG", {
-            ...textStyles.SMALL,
+        this.drTitle = makeText(this.scene, 0, -15, "DMG", "clean", {
+            fontSize: "10px",
+            fontStyle: "bold",
             color: colors.muted
         }).setOrigin(0.5);
 
         this.dmgValueNum = 0;
-        this.dmgValueText = this.scene.add.text(0, -18, "--", {
-            ...textStyles.TITLE,
-            fontSize: "28px",
-            color: colors.muted
+        this.dmgValueText = makeText(this.scene, 0, 2, "", "clean", {
+            fontSize: "16px",
+            fontStyle: "bold",
+            color: colors.highlight
         }).setOrigin(0.5);
 
-        this.dmgEffectText = this.scene.add.text(0, 18, "", {
-            ...textStyles.SMALL,
+        this.dmgEffectText = makeText(this.scene, 0, 18, "", "clean", {
+            fontSize: "10px",
+            fontStyle: "bold",
             color: colors.muted
         }).setOrigin(0.5);
         this.dmgEffectText.setVisible(false);
 
-        this.resBadge = this.scene.add.container(0, 46);
-        const resBg = this.scene.add.graphics();
-        resBg.fillStyle(0x102e1f, 0.95);
-        resBg.fillRoundedRect(-38, -12, 76, 24, 4);
-        resBg.lineStyle(1, hexToInt(colors.success), 0.9);
-        resBg.strokeRoundedRect(-38, -12, 76, 24, 4);
-        const resTxt = this.scene.add.text(0, 0, `RES x${balance.resonanceMultiplier}`, {
-            ...textStyles.SMALL,
-            color: colors.success
-        }).setOrigin(0.5);
-        this.resBadge.add([resBg, resTxt]);
-        this.resBadge.setVisible(false);
+        this.damageReadout.add([this.drBg, this.drTitle, this.dmgValueText, this.dmgEffectText]);
 
-        this.damageReadout.add([drTitle, this.dmgValueText, this.dmgEffectText, this.resBadge]);
-
-        this.fireBeamBtn = makeButton(this.scene, 168, 512, "Fire Beam", {
-            w: 144,
-            h: 44,
+        // Fire & Charge Buttons (pixel headline style, standard makeButton frame)
+        this.fireBeamBtn = makeButton(this.scene, L.fireX, L.actionY, "FIRE", {
+            w: L.fireW,
+            h: L.actionH,
             variant: "primary",
+            fontSize: "15px",
             onClick: () => {
                 if (!this.beam.core) {
                     this.textBubbleVfx.showText(
-                        "You cannot fire beam without core",
+                        "Select a Core first",
                         this.fireBeamBtn.x,
-                        this.fireBeamBtn.y - 28,
-                        2000,
-                        textStyles.LABEL.fontFamily,
-                        "16px",
+                        L.stripY - 22,
+                        1200,
+                        undefined,
+                        "14px",
                         colors.panelFill,
                         colors.highlight
                     );
                     return;
                 }
+                this.selectionSystem.clearSelection();
                 this.timer.hide();
                 this.beamAnimation();
             }
         });
 
-        this.chargeBtn = makeButton(this.scene, 296, 512, "CHARGE", {
-            w: 104,
-            h: 44,
+        this.chargeBtn = makeButton(this.scene, L.chargeX, L.actionY, "CHARGE", {
+            w: L.chargeW,
+            h: L.actionH,
             variant: "secondary",
+            fontSize: "13px",
             onClick: () => this.triggerCharge()
         });
 
-        // Add all sub-elements to master container for clean show/hide
-        this.container.add([this.consolePanel, this.beamMakerContainer, this.damageReadout, this.refreshBtn, this.coreContainer, this.particleContainer, this.ringContainer, this.rowLabels, this.fireBeamBtn, this.chargeBtn]);
+        // Right Selection Rows: Top = Core, Bottom = Particle, each starting with Reroll(1)
+        this.refreshCoreBtn = this.createRerollButton('core', L.rerollX, L.row1Y, L.rerollW);
+        this.refreshParticleBtn = this.createRerollButton('particle', L.rerollX, L.row2Y, L.rerollW);
+        this.updateRefreshButtons();
+
+        this.coreContainer = this.scene.add.container(L.selStartX, L.row1Y);
+        this.particleContainer = this.scene.add.container(L.selStartX, L.row2Y);
+        this.parts = [this.coreContainer, this.particleContainer];
+
+        this.partRender.refreshCore(this.cores, true);
+        this.partRender.refreshParticle(this.particles);
+
+        this.container.add([
+            this.consolePanel,
+            this.stripDecorGfx,
+            this.legacySlotLabel,
+            this.legacyIconsContainer,
+            this.legacyHitZone,
+            this.legacyTooltip,
+            this.coreSocketLabel,
+            this.particleSocketLabel,
+            this.midContainer,
+            this.damageReadout,
+            this.fireBeamBtn,
+            this.chargeBtn,
+            this.shop.container,
+            this.refreshCoreBtn,
+            this.refreshParticleBtn,
+            this.coreContainer,
+            this.particleContainer
+        ]);
+    }
+
+    drawStripDecor(L) {
+        const g = this.stripDecorGfx;
+        if (!g) return;
+        g.clear();
+        // Reserved Legacy socket box at far left
+        g.fillStyle(0x0b101d, 0.85);
+        g.fillRect(L.legacyX, L.legacyY, L.legacyW, L.legacyH);
+        g.lineStyle(1, hexToInt(colors.panelEdge), 0.35);
+        g.strokeRect(L.legacyX, L.legacyY, L.legacyW, L.legacyH);
+
+        // Two beam sockets (Core + Particle) matching tileSize
+        this.drawSocket(g, L.coreSocketX, L.socketY, L.socketSize);
+        this.drawSocket(g, L.particleSocketX, L.socketY, L.socketSize);
+    }
+
+    relayout() {
+        const L = this.getStripLayout();
+        if (this.consolePanel) {
+            this.consolePanel.setPosition(L.W * 0.5, L.stripY + L.stripH * 0.5);
+            this.consolePanel.bg?.setSize?.(L.W - 8, L.stripH - 2);
+        }
+        this.drawStripDecor(L);
+        this.legacySlotLabel?.setPosition(L.legacyX + L.legacyW * 0.5, L.legacyY + 8);
+        this.legacyIconsContainer?.setPosition(L.legacyX, L.legacyY + 15);
+        this.legacyHitZone?.setPosition(L.legacyX + L.legacyW * 0.5, L.legacyY + L.legacyH * 0.5).setSize(L.legacyW, L.legacyH);
+        this.legacyTooltip?.setPosition(L.legacyX, L.stripY - 8);
+        this.updateLegacyIcons();
+        this.coreSocketLabel?.setPosition(L.coreSocketX, L.socketY + Math.round(L.socketSize * 0.5) + 8);
+        this.particleSocketLabel?.setPosition(L.particleSocketX, L.socketY + Math.round(L.socketSize * 0.5) + 8);
+        this.damageReadout?.setPosition(L.estX, L.estY);
+        this.fireBeamBtn?.setPosition(L.fireX, L.actionY);
+        this.chargeBtn?.setPosition(L.chargeX, L.actionY);
+        this.refreshCoreBtn?.setPosition(L.rerollX, L.row1Y);
+        this.refreshParticleBtn?.setPosition(L.rerollX, L.row2Y);
+        this.coreContainer?.setPosition(L.selStartX, L.row1Y);
+        this.particleContainer?.setPosition(L.selStartX, L.row2Y);
+
+        this.midContainer?.list?.forEach(child => {
+            const type = child.getData?.('slotType');
+            if (type === 'core') child.setPosition(L.coreSocketX, L.socketY).setDisplaySize(L.socketSize, L.socketSize);
+            else if (type === 'particle') child.setPosition(L.particleSocketX, L.socketY).setDisplaySize(L.socketSize, L.socketSize);
+        });
+
+        if (this.timer) {
+            this.timer.setPosition(L.padX, L.stripY - 5);
+            this.timer.width = L.W - L.padX * 2;
+        }
+        this.shop?.reposition?.();
     }
 
     pulseIconClick(target) {
         if (!target || getSetting("reduceFlashing")) return;
         this.scene.tweens.add({
             targets: target,
-            scaleX: target.scaleX * 0.9,
-            scaleY: target.scaleY * 0.9,
-            duration: 70,
+            scaleX: target.scaleX * 0.94,
+            scaleY: target.scaleY * 0.94,
+            duration: 60,
             yoyo: true,
             ease: "Sine.easeOut"
         });
@@ -258,7 +465,6 @@ export default class BeamUI {
     getRowGen(type) {
         if (type === 'core') return this.coreShopGen;
         if (type === 'particle') return this.particleShopGen;
-        if (type === 'ring') return this.ringShopGen;
         return 0;
     }
 
@@ -270,17 +476,16 @@ export default class BeamUI {
         }
         if (!this.beam.core) {
             this.dmgValueNum = 0;
-            this.dmgValueText.setText("--");
-            this.dmgValueText.setColor(colors.muted);
+            this.dmgValueText.setText("");
             this.dmgEffectText?.setVisible(false);
-            this.resBadge?.setVisible(false);
+            this.damageReadout?.setAlpha(0.35);
             this.updateFireBeamButtonState();
             return;
         }
+        this.damageReadout?.setAlpha(1);
         const preview = calculateBeamDamage({
             core: this.beam.core,
             particle: this.beam.particle,
-            ring: this.beam.ring,
             playerStatus: gameState.player.status,
             enemy: gameState.enemy,
             charged: Boolean(gameState.player.charged),
@@ -299,7 +504,7 @@ export default class BeamUI {
             this.dmgCountTween = this.scene.tweens.addCounter({
                 from: startVal,
                 to: targetVal,
-                duration: 240,
+                duration: 200,
                 ease: "Sine.easeOut",
                 onUpdate: (tw) => {
                     const v = Math.round(tw.getValue());
@@ -319,26 +524,50 @@ export default class BeamUI {
         }
 
         if (this.dmgEffectText) {
+            const tags = [];
+            if (preview.resonance) tags.push(`RES`);
             if (preview.resistMult < 1) {
-                this.dmgEffectText.setText(`▼ RESIST`);
-                this.dmgEffectText.setColor(colors.danger);
+                tags.push(`RES-`);
+                this.dmgEffectText.setColor(colors.fire);
             } else if (preview.elementMult > 1) {
-                this.dmgEffectText.setText(`▲ x${preview.elementMult}`);
+                tags.push(`x${preview.elementMult}`);
                 this.dmgEffectText.setColor(colors.success);
             } else if (preview.elementMult < 1) {
-                this.dmgEffectText.setText(`▼ x${preview.elementMult}`);
-                this.dmgEffectText.setColor(colors.danger);
+                tags.push(`x${preview.elementMult}`);
+                this.dmgEffectText.setColor(colors.fire);
             } else {
-                this.dmgEffectText.setText(`• x1`);
-                this.dmgEffectText.setColor(colors.muted);
+                this.dmgEffectText.setColor(preview.resonance ? colors.success : colors.muted);
             }
-            this.dmgEffectText.setVisible(true);
+            this.dmgEffectText.setText(tags.join(" "));
+            this.dmgEffectText.setVisible(tags.length > 0);
         }
 
-        if (this.resBadge) {
-            this.resBadge.setVisible(Boolean(preview.resonance));
-        }
         this.updateFireBeamButtonState();
+    }
+
+    updateSelectionStates() {
+        const disabled = this.beamAnimationRunning || this.menuEnabled === false;
+        this.parts?.forEach(container => {
+            container?.list?.forEach(btn => {
+                const type = btn.getData?.('partType');
+                const name = btn.getData?.('partName');
+                const cost = btn.getData?.('partCost') ?? 0;
+                if (!type || !name) return;
+
+                const isSlotted = this.beam[type] === name;
+                const existingCost = this.beam[type] ? (this.shop?.getItemCost?.(this.beam[type]) ?? this.coinMap?.[this.beam[type]] ?? 0) : 0;
+                const affordable = cost <= (this.coinCount + existingCost);
+
+                if (disabled) {
+                    btn.hitZone?.disableInteractive();
+                    btn.setAlpha(0.4);
+                } else {
+                    btn.hitZone?.setInteractive({ useHandCursor: true });
+                    btn.setAlpha(isSlotted ? 0.55 : (affordable ? 1 : 0.45));
+                }
+                btn.costTxt?.setColor(affordable ? colors.highlight : colors.fire);
+            });
+        });
     }
 
     refundSlottedParts() {
@@ -355,7 +584,7 @@ export default class BeamUI {
         }
         if (refunded > 0) {
             this.coinCount += refunded;
-            this.scene.coinText?.setText(this.coinCount);
+            this.scene.coinText?.setText(String(this.coinCount));
         }
         this.clearBeam();
     }
@@ -368,8 +597,9 @@ export default class BeamUI {
 
     rerollShop(row = 'all') {
         if (this.beamAnimationRunning || this.menuEnabled === false) return;
+        const L = this.getStripLayout();
         if (gameState.rerollsUsed >= balance.maxRerollsPerTurn) {
-            this.textBubbleVfx.showText('Max re-rolls reached', 360, 335, 1000, textStyles.LABEL.fontFamily, '16px', colors.panelFill, colors.danger);
+            this.textBubbleVfx.showText('Max re-rolls reached', L.W * 0.6, L.stripY - 22, 900, undefined, '14px', colors.panelFill, colors.fire);
             return;
         }
         const cost = this.getEffectiveRerollCost();
@@ -377,11 +607,12 @@ export default class BeamUI {
 
         if (cost > 0) {
             this.coinCount -= cost;
-            this.scene.coinText.setText(this.coinCount);
-            this.textBubbleVfx.showText(`-${cost}`, 360, 456, 800, textStyles.LABEL.fontFamily, "18px", colors.panelFill, colors.danger);
+            this.scene.coinText.setText(String(this.coinCount));
+            this.textBubbleVfx.showText(`-${cost}`, L.rerollX + 20, L.stripY - 20, 750, undefined, "15px", colors.panelFill, colors.fire);
         }
         gameState.rerollsUsed += 1;
 
+        this.selectionSystem.clearSelection();
         if (row === 'core') {
             this.partRender.refreshCore(this.cores, false);
         } else if (row === 'particle') {
@@ -390,8 +621,6 @@ export default class BeamUI {
             this.partRender.refreshCore(this.cores, false);
             this.partRender.refreshParticle(this.particles);
         }
-        this.selectionSystem.clearSelection();
-        this.shop.hideShop();
         this.setMenuOptionsMuted(false);
     }
 
@@ -399,6 +628,7 @@ export default class BeamUI {
         if (this.beamAnimationRunning || this.menuEnabled === false) return;
         if (gameState.player.charged || (gameState.player.stanceCounter ?? 0) > 0) return;
 
+        this.selectionSystem.clearSelection();
         this.timer.hide();
         this.disable();
         this.refundSlottedParts();
@@ -410,9 +640,94 @@ export default class BeamUI {
         this.scene.events.emit('Enemy-turn');
     }
 
+    updateLegacyTooltip() {
+        if (!this.legacyTooltip) return;
+        const legacy = gameState.legacy || {};
+        const enemyEl = gameState.enemy?.element;
+        const lines = [];
+        for (const el of Object.keys(balance.elementMatrix)) {
+            const count = legacy[el] ?? 0;
+            const tier = getLegacyTier(count);
+            if (tier <= 0) continue;
+            const mult = getBeamLegacyMultiplier(el, enemyEl, legacy);
+            const capEl = el.charAt(0).toUpperCase() + el.slice(1);
+            lines.push(`${capEl} T${tier} (${count}): x${Number(mult.toFixed(2))}`);
+        }
+        this.legacyTooltip.setText(lines.length ? lines.join("\n") : "No active Legacy bonus.");
+    }
+
+    updateLegacyIcons() {
+        if (!this.legacyIconsContainer || !this.scene?.sys?.isActive?.()) return;
+        this.legacyIconsContainer.removeAll(true);
+
+        const L = this.getStripLayout();
+        const legacy = gameState.legacy || {};
+        const elements = Object.keys(balance.elementMatrix);
+        const active = [];
+        for (const el of elements) {
+            const tier = getLegacyTier(legacy[el] ?? 0);
+            if (tier > 0) {
+                active.push({ el, tier });
+            }
+        }
+
+        const availH = Math.max(36, L.legacyH - 18);
+        const rows = active.length;
+        const iconSize = rows <= 2 ? 15 : rows === 3 ? 13 : 10;
+        const rowGap = rows <= 2 ? 4 : 2;
+        const totalH = rows * iconSize + Math.max(0, rows - 1) * rowGap;
+        const startY = Math.max(0, Math.floor((availH - totalH) * 0.5));
+        const iconGap = 3;
+        const reduceFlashing = Boolean(getSetting("reduceFlashing"));
+
+        active.forEach(({ el, tier }, rowIdx) => {
+            const prevTier = this.prevLegacyTiers[el] ?? 0;
+            const rowW = tier * iconSize + Math.max(0, tier - 1) * iconGap;
+            const rowStartX = Math.round((L.legacyW - rowW) * 0.5);
+            const cy = startY + rowIdx * (iconSize + rowGap) + Math.round(iconSize * 0.5);
+            const iconKey = `icon_${el}`;
+
+            for (let t = 0; t < tier; t++) {
+                const cx = rowStartX + t * (iconSize + iconGap) + Math.round(iconSize * 0.5);
+                let node;
+                if (this.scene.textures?.exists(iconKey)) {
+                    node = this.scene.add.image(cx, cy, iconKey).setOrigin(0.5);
+                    node.setDisplaySize(iconSize, iconSize);
+                } else {
+                    node = makeText(this.scene, cx, cy, el[0].toUpperCase(), "clean", {
+                        fontSize: `${iconSize}px`,
+                        color: colors[el] || colors.text
+                    }).setOrigin(0.5);
+                }
+                this.legacyIconsContainer.add(node);
+
+                if (t >= prevTier && !reduceFlashing && this.scene.tweens) {
+                    const baseSX = node.scaleX;
+                    const baseSY = node.scaleY;
+                    node.setScale(baseSX * 1.4, baseSY * 1.4);
+                    this.scene.tweens.add({
+                        targets: node,
+                        scaleX: baseSX,
+                        scaleY: baseSY,
+                        duration: 240,
+                        ease: "Back.easeOut"
+                    });
+                }
+            }
+        });
+
+        for (const el of elements) {
+            this.prevLegacyTiers[el] = getLegacyTier(legacy[el] ?? 0);
+        }
+        if (this.legacyTooltip?.visible) {
+            this.updateLegacyTooltip();
+        }
+    }
+
     open() {
         this.setVisible(true);
         this.enable(true);
+        this.updateLegacyIcons();
         this.updateBeamPreview();
         this.timer.restart();
     }
@@ -421,7 +736,6 @@ export default class BeamUI {
         this.setVisible(false);
         this.disable();
         this.timer?.hide();
-        this.shop?.hideShop();
         this.selectionSystem?.clearSelection();
     }
 
@@ -435,34 +749,23 @@ export default class BeamUI {
         [this.refreshCoreBtn, this.refreshParticleBtn].forEach(btn => {
             if (!btn) return;
             if (canReroll) {
-                btn.setInteractive({ useHandCursor: true });
+                btn.hitZone?.setInteractive({ useHandCursor: true });
                 btn.setAlpha(1);
-                btn.clearTint();
+                btn.icon?.clearTint?.();
             } else {
-                btn.disableInteractive();
+                btn.hitZone?.disableInteractive();
                 btn.setAlpha(0.4);
-                btn.setTint(0x777777);
+                btn.icon?.setTint?.(0x777777);
+            }
+            if (btn.costTxt) {
+                btn.costTxt.setText(String(cost));
+                if (cost === 0) {
+                    btn.costTxt.setColor(colors.success);
+                } else {
+                    btn.costTxt.setColor(this.coinCount >= cost ? colors.highlight : colors.fire);
+                }
             }
         });
-
-        if (this.rerollCostText && this.rerollCoinIcon) {
-            this.rerollCostText.setText(String(cost));
-            this.rerollCoinIcon.setVisible(true);
-            if (cost === 0) {
-                this.rerollCostText.setColor(colors.success);
-            } else {
-                this.rerollCostText.setColor(this.coinCount >= cost ? colors.highlight : colors.danger);
-            }
-            const chipAlpha = canReroll ? 1 : 0.4;
-            this.rerollCostText.setAlpha(chipAlpha);
-            this.rerollCoinIcon.setAlpha(chipAlpha);
-            this.rerollChipBg?.setAlpha(chipAlpha);
-            if (canReroll) {
-                this.rerollCoinIcon.clearTint?.();
-            } else {
-                this.rerollCoinIcon.setTint?.(0x777777);
-            }
-        }
     }
 
     updateFireBeamButtonState() {
@@ -504,8 +807,7 @@ export default class BeamUI {
         this.chargeBtn.setEnabled(canCharge);
 
         if (canCharge) {
-            this.chargeBtn.labelText?.setColor("#8fe3ff");
-            this.chargeBtn.bg?.setTint(0x9edbff);
+            this.chargeBtn.labelText?.setColor(colors.text);
             if (!getSetting("reduceFlashing")) {
                 this.chargeGlowTween = this.scene.tweens.add({
                     targets: this.chargeBtn,
@@ -526,28 +828,7 @@ export default class BeamUI {
             this.fireBeamBtn.setEnabled(!muted);
         }
         this.updateFireBeamButtonState();
-
-        this.parts?.forEach(container => {
-            container?.list?.forEach(child => {
-                if (child === this.selectionSystem?.highLighter) return;
-                if (child.getData?.('isOverlayBadge')) return;
-                if (muted) {
-                    child.disableInteractive();
-                    child.setAlpha(0.4);
-                    child.setTint?.(0x777777);
-                } else {
-                    child.setInteractive({ useHandCursor: true });
-                    child.setAlpha(1);
-                    const baseTint = child.getData?.('baseTint');
-                    if (baseTint !== null && baseTint !== undefined) {
-                        child.setTint?.(baseTint);
-                    } else {
-                        child.clearTint?.();
-                    }
-                }
-            });
-        });
-
+        this.updateSelectionStates();
         this.updateRefreshButtons();
         this.updateChargeButton();
     }
@@ -561,7 +842,6 @@ export default class BeamUI {
     disable() {
         this.menuEnabled = false;
         this.setMenuOptionsMuted(true);
-        this.shop?.hideShop();
         this.selectionSystem?.clearSelection();
         this.timer?.hide();
     }
@@ -578,6 +858,7 @@ export default class BeamUI {
         this.midContainer.removeAll(true);
         this.beamAnimationRunning = false;
         this.updateBeamPreview();
+        this.updateSelectionStates();
     }
 
     get playerStatus() {
@@ -602,7 +883,6 @@ export default class BeamUI {
         const result = calculateBeamDamage({
             core: this.beam.core,
             particle: this.beam.particle,
-            ring: this.beam.ring,
             playerStatus: gameState.player.status,
             enemy: gameState.enemy,
             charged: wasCharged,
@@ -615,10 +895,8 @@ export default class BeamUI {
             console.table([{
                 core: result.core,
                 particle: result.particle,
-                ring: result.ring,
                 base: result.base,
                 particleBonus: result.particleBonus,
-                ringDmg: result.ringDmg,
                 resonance: result.resonance,
                 attackUp: result.attackUp,
                 weakened: result.weakened,
@@ -680,7 +958,7 @@ export default class BeamUI {
             this.scene.coinCount,
             Math.min(balance.coinCap, this.scene.coinCount + reward)
         );
-        this.scene.coinText?.setText(this.scene.coinCount);
+        this.scene.coinText?.setText(String(this.scene.coinCount));
 
         const maxShield = gameState.player.maxShield ?? balance.playerMaxShield;
         const maxHP = gameState.player.maxHP ?? balance.playerMaxHealth;

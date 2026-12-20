@@ -1,76 +1,29 @@
-import Phaser from "phaser";
 import { colors, hexToInt } from "../ui/theme.js";
+import { ResourceBar } from "./Healthbar.js";
 
-export default class SPbar {
-    constructor(scene, x, y, width, height, maxSP) {
-        this.scene = scene;
-        this.x = x;
-        this.y = y;
-        this.width = width;
-        this.height = height;
-
-        this.maxSP = maxSP;
-        this.currentSP = maxSP;
-        this.graphics = scene.add.graphics();
-        this.tween = null;
-        this.draw();
-    }
-
-    draw() {
-        if (!this.graphics || !this.graphics.active) return;
-        this.graphics.clear();
-        // Background Color
-        this.graphics.fillStyle(0x0b101d, 0.95);
-        this.graphics.fillRect(this.x, this.y, this.width, this.height);
-        // Filling the Value
-        const spWidth = (this.currentSP / this.maxSP) * this.width;
-        this.graphics.fillStyle(hexToInt(colors.water), 1);
-        this.graphics.fillRect(this.x, this.y, spWidth, this.height);
-        // Adding a Border
-        this.graphics.lineStyle(1.5, 0x7aa2d4, 0.8);
-        this.graphics.strokeRect(this.x, this.y, this.width, this.height);
-    }
-
-    setSP(value, duration = 1900) {
-        if (!this.graphics || !this.graphics.active) return;
-        const newSP = Phaser.Math.Clamp(value, 0, this.maxSP);
-        if (this.tween) {
-            this.tween.stop();
-            if (this.scene && this.scene.tweens) this.scene.tweens.remove(this.tween);
-            this.tween = null;
-        }
-
-        this.tween = this.scene.tweens.add({
-            targets: this,
-            currentSP: newSP,
-            duration: duration,
-            onUpdate: () => {
-                if (this.graphics && this.graphics.active) {
-                    this.draw();
-                }
-            },
-            onComplete: () => {
-                this.tween = null;
-            }
+export default class SPbar extends ResourceBar {
+    constructor(scene, x, y, width, height, maxSP, opts = {}) {
+        super(scene, x, y, width, height, maxSP, {
+            fillColor: hexToInt(colors.water),
+            bgColor: 0x0b101d,
+            borderColor: hexToInt(colors.panelEdge),
+            showText: opts.showText ?? true,
+            showMax: false,
+            fontSize: Math.max(9, Math.min(11, Math.round(height * 0.78))),
+            ...opts
         });
     }
 
-    damage(amount) {
-        this.setSP(this.currentSP - amount);
+    get maxSP() { return this.maxVal; }
+    set maxSP(v) { this.maxVal = Math.max(1, v || 1); }
+    get currentSP() { return this.currentVal; }
+    set currentSP(v) { this.currentVal = v; }
+
+    setSP(value, duration = 600) {
+        this.setValue(value, duration);
     }
 
-    destroy() {
-        if (this.tween) {
-            this.tween.stop();
-            if (this.scene && this.scene.tweens) this.scene.tweens.remove(this.tween);
-            this.tween = null;
-        }
-        if (this.scene && this.scene.tweens) {
-            this.scene.tweens.killTweensOf(this);
-        }
-        if (this.graphics) {
-            this.graphics.destroy();
-            this.graphics = null;
-        }
+    damage(amount) {
+        this.setSP(this.currentVal - amount);
     }
 }

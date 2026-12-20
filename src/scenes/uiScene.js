@@ -2,22 +2,22 @@ import Phaser from "phaser";
 import Healthbar from "../components/Healthbar";
 import SPbar from "../components/Sheildbar";
 import InputManager from "../controls/InputManager";
-import counter from "../components/counter";
 import StatusSystem from "../utils/statusManager";
 import FeedText from "../vfx/feedText";
 import { gameState } from "../data/gameState";
 import BeamUI from "../components/beamUI";
 import balance from "../data/balance.json";
 import visuals from "../data/visuals.json";
-import { rollSpecialTurn, getBeamLegacyMultiplier, getNextMove } from "../data/logics/damageCalculator";
+import { rollSpecialTurn, getNextMove } from "../data/logics/damageCalculator";
 import { getSetting } from "../ui/settings.js";
-import { colors, textStyles, hexToInt } from "../ui/theme.js";
+import { colors, hexToInt, makeText, refreshCleanTexts } from "../ui/theme.js";
+import { makePanel } from "../ui/uiKit.js";
 
 const ELEMENT_COLORS = {
-    fire: { hex: visuals.elementColors.fire, int: parseInt(visuals.elementColors.fire.slice(1), 16), short: "F" },
-    water: { hex: visuals.elementColors.water, int: parseInt(visuals.elementColors.water.slice(1), 16), short: "W" },
-    wind: { hex: visuals.elementColors.wind, int: parseInt(visuals.elementColors.wind.slice(1), 16), short: "A" },
-    earth: { hex: visuals.elementColors.earth, int: parseInt(visuals.elementColors.earth.slice(1), 16), short: "E" }
+    fire: { hex: visuals.elementColors.fire, int: hexToInt(visuals.elementColors.fire), short: "F", icon: "icon_fire" },
+    water: { hex: visuals.elementColors.water, int: hexToInt(visuals.elementColors.water), short: "W", icon: "icon_water" },
+    wind: { hex: visuals.elementColors.wind, int: hexToInt(visuals.elementColors.wind), short: "A", icon: "icon_wind" },
+    earth: { hex: visuals.elementColors.earth, int: hexToInt(visuals.elementColors.earth), short: "E", icon: "icon_earth" }
 };
 
 export function getVariantTooltip(enemy) {
@@ -30,6 +30,7 @@ export default class uiScene extends Phaser.Scene {
     constructor() {
         super('uiScene');
     }
+
     init(level) {
         this.level = level;
     }
@@ -42,90 +43,122 @@ export default class uiScene extends Phaser.Scene {
         return gameState.enemy;
     }
 
+    getTopLayout() {
+        const W = this.scale.width;
+        const H = this.scale.height;
+        const pad = Math.max(8, Math.round(W * 0.012));
+        const topY = Math.max(6, Math.round(H * 0.015));
+
+        const barW = Math.max(140, Math.round(W * 0.21));
+        const hpH = Math.max(18, Math.round(H * 0.04));
+        const spH = Math.max(11, Math.round(H * 0.022));
+        const barGap = 4;
+        const framePadX = 8;
+        const framePadY = 6;
+        const headerH = 20;
+
+        // Player frame (top left)
+        const pFrameW = barW + framePadX * 2;
+        const pFrameH = headerH + hpH + barGap + spH + framePadY * 2;
+        const pFrameX = pad;
+        const pFrameY = topY;
+
+        // Center bar (pause + coin side by side)
+        const centerW = Math.max(140, Math.round(W * 0.165));
+        const centerH = Math.max(44, Math.round(H * 0.085));
+        const centerX = Math.round(W * 0.5);
+        const centerY = topY + Math.round(centerH * 0.5);
+
+        // Enemy frame (top right, mirrored)
+        const eFrameW = barW + framePadX * 2;
+        const eFrameH = headerH + hpH + barGap + spH + framePadY * 2;
+        const eFrameX = W - pad - eFrameW;
+        const eFrameY = topY;
+
+        return {
+            W,
+            H,
+            pad,
+            topY,
+            barW,
+            hpH,
+            spH,
+            barGap,
+            framePadX,
+            framePadY,
+            headerH,
+            pFrameX,
+            pFrameY,
+            pFrameW,
+            pFrameH,
+            centerX,
+            centerY,
+            centerW,
+            centerH,
+            eFrameX,
+            eFrameY,
+            eFrameW,
+            eFrameH,
+            topClearY: Math.max(pFrameY + pFrameH, eFrameY + eFrameH) + 8
+        };
+    }
+
     setupEnemyUI = (enemy) => {
         if (!enemy) return;
         this.clearEnemyUI();
 
-        const elMeta = ELEMENT_COLORS[enemy.element] || { hex: "#ffffff", int: 0xffffff, short: "?" };
+        const L = this.getTopLayout();
+        const elMeta = ELEMENT_COLORS[enemy.element] || { hex: colors.text, int: 0xffffff, short: "?", icon: null };
         const gameScene = this.scene.get('GameScene');
         const waveCurrent = (gameScene?.enemyIndex ?? 0) + 1;
         const waveTotal = gameScene?.enemyList?.length ?? 1;
 
-        this.enemyHudFrame = this.add.graphics();
-        this.enemyHudFrame.fillStyle(hexToInt(colors.panelFill), 0.78);
-        this.enemyHudFrame.fillRoundedRect(664, 30, 286, 184, 6);
-        this.enemyHudFrame.lineStyle(1.5, hexToInt(colors.panelEdge), 0.45);
-        this.enemyHudFrame.strokeRoundedRect(664, 30, 286, 184, 6);
-        this.enemyHudFrame.setDepth(-1);
-
-        this.enemyWaveText = this.add.text(672, 36, `Enemy ${waveCurrent}/${waveTotal}`, {
-            ...textStyles.SMALL,
-            fontStyle: 'bold',
-            color: colors.muted
+        this.enemyHudPanel = makePanel(this, L.eFrameX, L.eFrameY, L.eFrameW, L.eFrameH, {
+            originX: 0,
+            originY: 0,
+            alpha: 0.94
         });
+        this.enemyHudPanel.setDepth(1);
 
-        this.enemyNameText = this.add.text(672, 54, `${enemy.name} (${enemy.element})`, {
-            ...textStyles.LABEL,
-            color: elMeta.hex
-        });
+        const barX = L.eFrameX + L.framePadX;
+        const headerY = L.eFrameY + L.framePadY + 8;
 
-        this.nextEnemyText = this.add.text(672, 76, '', {
-            ...textStyles.SMALL,
-            fontStyle: 'bold',
-            color: colors.text,
-            backgroundColor: '#0b101dcc',
-            padding: { x: 6, y: 2 }
-        });
-        this.nextEnemyText.setVisible(false);
+        // Element icon + enemy name (right-aligned header, mirrored)
+        let cursorRight = barX + L.barW;
+        if (elMeta.icon && this.textures.exists(elMeta.icon)) {
+            this.enemyElementIcon = this.add.image(cursorRight - 8, headerY, elMeta.icon).setOrigin(0.5);
+            this.enemyElementIcon.setDisplaySize(16, 16);
+            this.enemyElementIcon.setDepth(2);
+            cursorRight -= 20;
+        }
 
-        this.enemyHpCounter = new counter(this, 672, 130, "HP", enemy.health);
-        this.enemySpCounter = new counter(this, 672, 145, "SP", enemy.shield);
-
-        this.EhpBar = new Healthbar(this, 672, 162, 160, 10, enemy.maxHP);
-        this.EspBar = new SPbar(this, 672, 172, 120, 10, enemy.maxShield || enemy.shield);
-
-        // Variant HUD badge (24x24 rounded rect + letter) & resistant element chips (12x12)
         const badgeCfg = enemy.variant && enemy.variant !== "grunt"
             ? visuals.variantBadge?.[enemy.variant]
             : null;
         if (badgeCfg) {
-            const badgeX = 844;
-            const badgeY = 152;
-            const badgeColorInt = parseInt(badgeCfg.color.slice(1), 16);
-
-            this.enemyVariantContainer = this.add.container(badgeX, badgeY);
+            const badgeColorInt = hexToInt(badgeCfg.color);
+            this.enemyVariantContainer = this.add.container(cursorRight - 18, headerY - 9);
+            this.enemyVariantContainer.setDepth(2);
             const badgeBg = this.add.graphics();
             badgeBg.fillStyle(badgeColorInt, 1);
-            badgeBg.fillRoundedRect(0, 0, 24, 24, 5);
-            badgeBg.lineStyle(1.5, 0xffffff, 0.85);
-            badgeBg.strokeRoundedRect(0, 0, 24, 24, 5);
-
-            const badgeLetter = this.add.text(12, 12, badgeCfg.letter, {
-                ...textStyles.SMALL,
-                fontStyle: 'bold',
-                color: '#ffffff'
+            badgeBg.fillRoundedRect(0, 0, 18, 18, 4);
+            badgeBg.lineStyle(1, hexToInt(colors.panelEdge), 0.9);
+            badgeBg.strokeRoundedRect(0, 0, 18, 18, 4);
+            const badgeLetter = makeText(this, 9, 9, badgeCfg.letter, "clean", {
+                fontSize: "11px",
+                fontStyle: "bold",
+                color: colors.text
             }).setOrigin(0.5);
-
-            const hitZone = this.add.zone(12, 12, 24, 24).setInteractive({ useHandCursor: true });
+            const hitZone = this.add.zone(9, 9, 24, 24).setInteractive({ useHandCursor: true });
             this.enemyVariantContainer.add([badgeBg, badgeLetter, hitZone]);
 
-            if (enemy.variant === "resistant" && enemy.resistSet) {
-                const resisted = [...enemy.resistSet].slice(0, 2);
-                resisted.forEach((el, idx) => {
-                    const chipColor = ELEMENT_COLORS[el]?.int ?? 0xffffff;
-                    const chip = this.add.circle(34 + idx * 16, 12, 6, chipColor, 1);
-                    chip.setStrokeStyle(1, 0xffffff, 0.85);
-                    this.enemyVariantContainer.add(chip);
-                });
-            }
-
-            this.enemyVariantTooltip = this.add.text(948, 144, badgeCfg.tip, {
-                ...textStyles.SMALL,
+            this.enemyVariantTooltip = makeText(this, L.W - L.pad, L.eFrameY + L.eFrameH + 26, badgeCfg.tip, "clean", {
+                fontSize: "12px",
                 color: colors.text,
                 backgroundColor: '#141a2bee',
-                padding: { x: 8, y: 6 },
-                wordWrap: { width: 220 }
-            }).setOrigin(1, 1);
+                padding: { x: 8, y: 5 },
+                wordWrap: { width: 210 }
+            }).setOrigin(1, 0);
             this.enemyVariantTooltip.setDepth(40);
             this.enemyVariantTooltip.setVisible(false);
 
@@ -135,79 +168,167 @@ export default class uiScene extends Phaser.Scene {
             hitZone.on('pointerout', () => {
                 if (this.enemyVariantTooltip) this.enemyVariantTooltip.setVisible(false);
             });
+            cursorRight -= 22;
         }
 
-        this.enemyTelegraphText = this.add.text(672, 188, "[!] HEAVY ATTACK INCOMING", {
-            ...textStyles.SMALL,
-            fontStyle: 'bold',
-            color: '#ff9900',
-            backgroundColor: '#0b101dcc',
-            padding: { x: 6, y: 2 }
-        });
-        this.enemyTelegraphText.setVisible(false);
+        const labelText = `${enemy.name} ${waveCurrent}/${waveTotal}`;
+        this.enemyNameText = makeText(this, cursorRight, headerY, labelText, "clean", {
+            fontSize: "13px",
+            fontStyle: "bold",
+            color: elMeta.hex
+        }).setOrigin(1, 0.5);
+        this.enemyNameText.setDepth(2);
 
-        this.statusSystem.updateStatus(enemy, this.enemyStatusBox);
+        const hpY = L.eFrameY + L.framePadY + L.headerH;
+        const spY = hpY + L.hpH + L.barGap;
+
+        // Shared bar component, mirrored right-to-left
+        this.EhpBar = new Healthbar(this, barX, hpY, L.barW, L.hpH, enemy.maxHP, { mirror: true });
+        this.EhpBar.setValue(enemy.health, 0);
+        this.EhpBar.setDepth(2);
+
+        this.EspBar = new SPbar(this, barX, spY, L.barW, L.spH, enemy.maxShield || enemy.shield || 1, { mirror: true });
+        this.EspBar.setValue(enemy.shield, 0);
+        this.EspBar.setDepth(2);
+
+        // Next enemy element-only pill (keeps existing rule: reveal only next enemy's element)
+        this.nextEnemyText = makeText(this, L.W - L.pad, L.eFrameY + L.eFrameH + 4, '', "clean", {
+            fontSize: "12px",
+            fontStyle: 'bold',
+            color: colors.text,
+            backgroundColor: '#141a2bdd',
+            padding: { x: 6, y: 2 }
+        }).setOrigin(1, 0);
+        this.nextEnemyText.setDepth(2);
+        this.nextEnemyText.setVisible(false);
+
+        this.enemyStatusBox.setPosition(L.eFrameX + L.eFrameW - L.framePadX, L.eFrameY + L.eFrameH + 26);
+
+        // Compact floating intent icon above enemy sprite
+        this.buildEnemyIntentBadge();
+
+        this.statusSystem.updateStatus(enemy, this.enemyStatusBox, true);
         this.refreshCombatHUD();
     };
+
+    buildEnemyIntentBadge() {
+        if (this.enemyIntentBadge) {
+            this.enemyIntentBadge.destroy(true);
+            this.enemyIntentBadge = null;
+        }
+        this.enemyIntentBadge = this.add.container(0, 0);
+        this.enemyIntentBadge.setDepth(15);
+
+        this.intentBg = this.add.graphics();
+        this.intentBg.fillStyle(hexToInt(colors.panelFill), 0.92);
+        this.intentBg.fillRoundedRect(-44, -13, 88, 26, 4);
+        this.intentBg.lineStyle(1.5, hexToInt(colors.panelEdge), 0.75);
+        this.intentBg.strokeRoundedRect(-44, -13, 88, 26, 4);
+
+        this.intentIcon = this.add.image(-28, 0, 'AoE', 6).setOrigin(0.5);
+        this.intentIcon.setDisplaySize(16, 16);
+
+        this.intentCustomGfx = this.add.graphics();
+
+        this.intentLabel = makeText(this, -16, 0, '', "clean", {
+            fontSize: "12px",
+            fontStyle: "bold",
+            color: colors.text
+        }).setOrigin(0, 0.5);
+
+        this.enemyIntentBadge.add([this.intentBg, this.intentIcon, this.intentCustomGfx, this.intentLabel]);
+        this.enemyIntentBadge.setVisible(false);
+    }
+
+    drawStrikeSymbol(gfx, colorInt, doubleHit = false) {
+        gfx.clear();
+        gfx.lineStyle(2, colorInt, 1);
+        gfx.lineBetween(-33, 5, -23, -5);
+        gfx.lineBetween(-26, -5, -23, -5);
+        gfx.lineBetween(-23, -5, -23, -2);
+        if (doubleHit) {
+            gfx.lineBetween(-36, 1, -28, -7);
+        }
+    }
 
     getEnemyIntentDisplay(enemy) {
         if (!enemy?.moves?.length) {
             return {
-                text: "[!] HEAVY ATTACK INCOMING",
-                color: "#ff9900",
+                text: "HEAVY",
+                color: colors.fire,
+                iconKey: 'AoE',
+                frame: 6,
                 visible: Boolean(enemy?.charging)
             };
         }
         const move = getNextMove(enemy);
         switch (move) {
             case "strike":
-                return { text: "NEXT: STRIKE", color: "#ffffff", visible: true };
+                return { text: "STRIKE", color: colors.text, custom: "strike", visible: true };
             case "barrage":
-                return { text: "NEXT: BARRAGE (2 hits)", color: "#ffe066", visible: true };
+                return { text: "2x HIT", color: colors.highlight, custom: "barrage", visible: true };
             case "pierce":
-                return { text: "NEXT: PIERCE (ignores SP)", color: "#ff5555", visible: true };
+                return { text: "PIERCE", color: colors.fire, iconKey: 'AoE', frame: 9, visible: true };
             case "hex": {
-                const statusType = balance.enemyStatusAttacks?.[enemy.element]?.type ?? "status";
-                const statusName = statusType.replace("_", " ");
-                return { text: `NEXT: HEX (${statusName})`, color: "#c084fc", visible: true };
+                const elColor = ELEMENT_COLORS[enemy.element]?.hex ?? colors.text;
+                const elIcon = ELEMENT_COLORS[enemy.element]?.icon ?? null;
+                return {
+                    text: "HEX",
+                    color: elColor,
+                    iconKey: elIcon || 'AoE',
+                    frame: elIcon ? undefined : 0,
+                    visible: true
+                };
             }
             case "guard":
-                return { text: "NEXT: GUARD (enemy restores shield)", color: "#60a5fa", visible: true };
+                return { text: "GUARD", color: colors.water, iconKey: 'AoE', frame: 8, visible: true };
             case "charge":
-                return { text: "NEXT: CHARGE", color: "#ff9900", visible: true };
+                return { text: "CHARGE", color: colors.highlight, iconKey: 'AoE', frame: 6, visible: true };
             case "heavy":
-                return { text: "NEXT: HEAVY (break its SP to stagger!)", color: "#ff9900", visible: true };
+                return { text: "HEAVY!", color: colors.fire, iconKey: 'AoE', frame: 6, visible: true };
             default:
-                return { text: `NEXT: ${String(move).toUpperCase()}`, color: "#ffffff", visible: true };
+                return { text: String(move).toUpperCase(), color: colors.text, custom: "strike", visible: true };
         }
     }
 
+    updateEnemyIntentPosition() {
+        if (!this.enemyIntentBadge || !this.enemyIntentBadge.visible) return;
+        const gs = this.scene.get('GameScene');
+        const sprite = gs?.enemySprite;
+        const cam = gs?.cameras?.main;
+        if (!sprite?.active || !cam) {
+            this.enemyIntentBadge.setVisible(false);
+            return;
+        }
+        const L = this.getTopLayout();
+        const top = sprite.getTopCenter();
+        const sx = (top.x - cam.worldView.x) * cam.zoom;
+        const sy = Math.max(L.topClearY + 14, (top.y - cam.worldView.y) * cam.zoom - 18);
+        this.enemyIntentBadge.setPosition(Math.round(sx), Math.round(sy));
+    }
+
     clearEnemyUI = () => {
-        if (this.enemyHudFrame) { this.enemyHudFrame.destroy(); this.enemyHudFrame = null; }
-        if (this.enemyWaveText) { this.enemyWaveText.destroy(); this.enemyWaveText = null; }
+        if (this.enemyHudPanel) { this.enemyHudPanel.destroy(true); this.enemyHudPanel = null; }
+        if (this.enemyElementIcon) { this.enemyElementIcon.destroy(); this.enemyElementIcon = null; }
         if (this.enemyNameText) { this.enemyNameText.destroy(); this.enemyNameText = null; }
         if (this.enemyVariantContainer) { this.enemyVariantContainer.destroy(true); this.enemyVariantContainer = null; }
         if (this.enemyVariantTooltip) { this.enemyVariantTooltip.destroy(); this.enemyVariantTooltip = null; }
         if (this.nextEnemyText) { this.nextEnemyText.destroy(); this.nextEnemyText = null; }
-        if (this.enemyTelegraphText) { this.enemyTelegraphText.destroy(); this.enemyTelegraphText = null; }
+        if (this.enemyIntentBadge) { this.enemyIntentBadge.destroy(true); this.enemyIntentBadge = null; }
         if (this.EhpBar) { this.EhpBar.destroy(); this.EhpBar = null; }
         if (this.EspBar) { this.EspBar.destroy(); this.EspBar = null; }
-        if (this.enemyHpCounter) { this.enemyHpCounter.destroy(); this.enemyHpCounter = null; }
-        if (this.enemySpCounter) { this.enemySpCounter.destroy(); this.enemySpCounter = null; }
         if (this.enemyStatusBox) this.enemyStatusBox.removeAll(true);
     };
 
     refreshCombatHUD = () => {
         if (!this.sys?.isActive()) return;
 
-        // Special turn banner
         if (this.specialBanner) {
             const special = gameState.specialTurn;
             if (special) {
-                const elMeta = ELEMENT_COLORS[special.element] || { hex: "#ffffff" };
+                const elMeta = ELEMENT_COLORS[special.element] || { hex: colors.text };
                 const multStr = special.type === "surge" ? `x${balance.special.surgeMult}` : `x${balance.special.wardMult}`;
-                const label = `${special.element.toUpperCase()} ${special.type.toUpperCase()} ${multStr}`;
-                this.specialBanner.setText(label);
+                this.specialBanner.setText(`${special.element.toUpperCase()} ${special.type.toUpperCase()} ${multStr}`);
                 this.specialBanner.setColor(elMeta.hex);
                 this.specialBanner.setVisible(true);
             } else {
@@ -215,7 +336,6 @@ export default class uiScene extends Phaser.Scene {
             }
         }
 
-        // Player Charged & Last Stance badges
         if (this.chargedBadge) {
             this.chargedBadge.setVisible(Boolean(gameState.player.charged));
         }
@@ -229,11 +349,10 @@ export default class uiScene extends Phaser.Scene {
             }
         }
 
-        // Next enemy element preview (hidden when current enemy is the last one)
         if (this.nextEnemyText?.scene) {
             const nextEl = gameState.nextEnemyElement;
             if (nextEl) {
-                const nextMeta = ELEMENT_COLORS[nextEl] || { hex: "#ffffff" };
+                const nextMeta = ELEMENT_COLORS[nextEl] || { hex: colors.text };
                 this.nextEnemyText.setText(`Next: ${nextEl.toUpperCase()}`);
                 this.nextEnemyText.setColor(nextMeta.hex);
                 this.nextEnemyText.setVisible(true);
@@ -242,267 +361,223 @@ export default class uiScene extends Phaser.Scene {
             }
         }
 
-        // Elemental Legacy vertical meter
-        this.updateLegacyMeter();
-
         if (this.beamUI) {
+            this.beamUI.updateLegacyIcons?.();
             this.beamUI.updateBeamPreview?.();
         }
 
-        // Enemy next-move intent / legacy heavy attack telegraph
-        if (this.enemyTelegraphText?.scene) {
-            const intent = this.getEnemyIntentDisplay(gameState.enemy);
-            this.enemyTelegraphText.setText(intent.text);
-            this.enemyTelegraphText.setColor(intent.color);
-            this.enemyTelegraphText.setVisible(intent.visible);
+        if (this.enemyIntentBadge?.scene) {
+            const alive = (gameState.enemy?.health ?? 0) > 0;
+            const intent = alive ? this.getEnemyIntentDisplay(gameState.enemy) : { visible: false };
+            if (intent.visible) {
+                this.intentLabel.setText(intent.text);
+                this.intentLabel.setColor(intent.color);
+                if (intent.custom) {
+                    this.intentIcon.setVisible(false);
+                    this.drawStrikeSymbol(this.intentCustomGfx, hexToInt(intent.color), intent.custom === "barrage");
+                } else {
+                    this.intentCustomGfx.clear();
+                    this.intentIcon.setVisible(true);
+                    if (intent.frame !== undefined) {
+                        this.intentIcon.setTexture(intent.iconKey, intent.frame);
+                    } else {
+                        this.intentIcon.setTexture(intent.iconKey);
+                    }
+                    this.intentIcon.setDisplaySize(16, 16);
+                }
+                const contentW = Math.max(76, Math.round(this.intentLabel.width + 38));
+                this.intentBg.clear();
+                this.intentBg.fillStyle(hexToInt(colors.panelFill), 0.92);
+                this.intentBg.fillRoundedRect(-contentW / 2, -13, contentW, 26, 4);
+                this.intentBg.lineStyle(1.5, hexToInt(colors.panelEdge), 0.75);
+                this.intentBg.strokeRoundedRect(-contentW / 2, -13, contentW, 26, 4);
+                this.intentIcon.setX(-contentW / 2 + 14);
+                this.intentLabel.setX(-contentW / 2 + 26);
+                this.enemyIntentBadge.setVisible(true);
+                this.updateEnemyIntentPosition();
+            } else {
+                this.enemyIntentBadge.setVisible(false);
+            }
         }
 
         this.beamUI?.updateRefreshButtons();
         this.beamUI?.updateChargeButton();
     };
 
-    buildLegacyMeter = () => {
-        this.legacyContainer = this.add.container(8, 348);
-        this.legacyContainer.setDepth(5);
-        const header = this.add.text(42, 12, 'LEGACY', {
-            ...textStyles.SMALL,
-            fontStyle: 'bold',
-            color: colors.highlight
-        }).setOrigin(0.5, 0.5);
-        this.legacyContainer.add(header);
+    relayoutTopBar() {
+        const L = this.getTopLayout();
 
-        this.legacyBars = {};
-        const elements = Object.keys(balance.elementMatrix);
-        const maxBarH = 100;
-        const barBottomY = 148;
-        const barW = 16;
-
-        this.legacyTooltip = this.add.text(12, 340, '', {
-            ...textStyles.SMALL,
-            color: colors.text,
-            backgroundColor: '#141a2bf0',
-            padding: { x: 8, y: 6 }
-        }).setOrigin(0, 1);
-        this.legacyTooltip.setDepth(40);
-        this.legacyTooltip.setVisible(false);
-
-        const capWord = (w) => (w ? w[0].toUpperCase() + w.slice(1) : '');
-
-        elements.forEach((el, idx) => {
-            const elMeta = ELEMENT_COLORS[el] || { hex: "#ffffff", int: 0xffffff, short: el[0].toUpperCase() };
-            const cx = 12 + idx * 20;
-
-            const track = this.add.rectangle(cx, barBottomY, barW, maxBarH, 0x0b101d, 1).setOrigin(0.5, 1);
-            track.setStrokeStyle(1, 0x2b3654, 0.9);
-            const fill = this.add.rectangle(cx, barBottomY, barW, 0, elMeta.int, 1).setOrigin(0.5, 1);
-            const glow = this.add.rectangle(cx, barBottomY, barW, 0, 0xfff3c4, 0).setOrigin(0.5, 1);
-            glow.setBlendMode(Phaser.BlendModes.ADD);
-
-            const countText = this.add.text(cx, barBottomY - maxBarH - 18, '0', {
-                ...textStyles.SMALL,
-                fontStyle: 'bold',
-                color: elMeta.hex
-            }).setOrigin(0.5, 0);
-
-            const iconKey = `icon_${el}`;
-            let iconNode;
-            if (this.textures.exists(iconKey)) {
-                iconNode = this.add.image(cx, barBottomY + 16, iconKey).setOrigin(0.5);
-                iconNode.setDisplaySize(18, 18);
-            } else {
-                iconNode = this.add.text(cx, barBottomY + 16, elMeta.short, {
-                    ...textStyles.SMALL,
-                    color: elMeta.hex
-                }).setOrigin(0.5);
-            }
-
-            const barZone = this.add.zone(cx, 94, 20, 152).setInteractive({ useHandCursor: true });
-            barZone.on('pointerover', () => {
-                if (!this.legacyTooltip) return;
-                const n = gameState.legacy?.[el] ?? 0;
-                const enemyEl = gameState.enemy?.element;
-                const mult = getBeamLegacyMultiplier(el, enemyEl, gameState.legacy);
-                const isCountered = Boolean(
-                    n > 0 && enemyEl && balance.elementMatrix?.[enemyEl]?.[el] === 1.5
-                );
-                const multStr = Number(mult.toFixed(2));
-                const suffix = isCountered ? ` (Countered by ${capWord(enemyEl)})` : '';
-                this.legacyTooltip.setText(
-                    `${capWord(el)} Legacy (${n}): x${multStr}${suffix}\nCharged beams do not change Legacy.`
-                );
-                this.legacyTooltip.setVisible(true);
-            });
-            barZone.on('pointerout', () => {
-                if (this.legacyTooltip) {
-                    this.legacyTooltip.setVisible(false);
-                }
-            });
-
-            this.legacyContainer.add([track, fill, glow, countText, iconNode, barZone]);
-            this.legacyBars[el] = { fill, glow, countText, maxBarH, barW, pulseTween: null };
-        });
-
-        // Threshold line across all 4 bars at balance.legacy.threshold
-        this.legacyThresholdLine = this.add.rectangle(42, barBottomY - maxBarH, 80, 2, hexToInt(colors.panelEdge), 0.95);
-        this.legacyContainer.add(this.legacyThresholdLine);
-        this.legacyBarBottomY = barBottomY;
-        this.legacyMaxBarH = maxBarH;
-    };
-
-    updateLegacyMeter = () => {
-        if (!this.legacyBars || !this.legacyContainer?.scene) return;
-        const legacy = gameState.legacy || {};
-        const threshold = balance.legacy.threshold;
-        const maxVal = Math.max(threshold, ...Object.values(legacy));
-        const reduceFlashing = Boolean(getSetting("reduceFlashing"));
-
-        if (this.legacyThresholdLine && maxVal > 0) {
-            const threshH = Math.round((threshold / maxVal) * this.legacyMaxBarH);
-            this.legacyThresholdLine.setY(this.legacyBarBottomY - threshH);
+        if (this.playerHudPanel) {
+            this.playerHudPanel.setPosition(L.pFrameX, L.pFrameY);
         }
+        const pBarX = L.pFrameX + L.framePadX;
+        const pNameY = L.pFrameY + L.framePadY + 8;
+        const pHpY = L.pFrameY + L.framePadY + L.headerH;
+        const pSpY = pHpY + L.hpH + L.barGap;
 
-        Object.entries(this.legacyBars).forEach(([el, entry]) => {
-            const count = legacy[el] ?? 0;
-            const height = maxVal > 0 ? Math.round((count / maxVal) * entry.maxBarH) : 0;
-            entry.fill.setDisplaySize(entry.barW, height);
-            entry.glow.setDisplaySize(entry.barW, height);
-            entry.countText.setText(String(count));
+        this.playerLabel?.setPosition(pBarX, pNameY);
+        this.hpBar?.setLayout(pBarX, pHpY, L.barW, L.hpH);
+        this.spBar?.setLayout(pBarX, pSpY, L.barW, L.spH);
+        this.playerStatusBox?.setPosition(pBarX, L.pFrameY + L.pFrameH + 4);
+        this.chargedBadge?.setPosition(pBarX, L.pFrameY + L.pFrameH + 26);
+        this.lastStanceBadge?.setPosition(pBarX, L.pFrameY + L.pFrameH + 48);
 
-            const atThreshold = count >= threshold;
-            if (atThreshold) {
-                if (!entry.pulseTween && !reduceFlashing) {
-                    entry.glow.setAlpha(0.15);
-                    entry.pulseTween = this.tweens.add({
-                        targets: entry.glow,
-                        alpha: { from: 0.12, to: 0.45 },
-                        duration: 550,
-                        yoyo: true,
-                        repeat: -1,
-                        ease: "Sine.easeInOut"
-                    });
-                } else if (reduceFlashing) {
-                    entry.glow.setAlpha(0.25);
-                }
-            } else {
-                if (entry.pulseTween) {
-                    entry.pulseTween.stop();
-                    entry.pulseTween = null;
-                }
-                entry.glow.setAlpha(0);
-            }
-        });
-    };
+        if (this.centerBar) {
+            this.centerBar.setPosition(L.centerX, L.centerY);
+        }
+        this.specialBanner?.setPosition(L.centerX, L.centerY + L.centerH * 0.5 + 4);
+        this.heroFeed?.container?.setPosition(Math.round(L.W * 0.12), Math.round(L.H * 0.36));
+        this.enemyFeed?.container?.setPosition(Math.round(L.W * 0.78), Math.round(L.H * 0.36));
+
+        if (gameState.enemy && this.enemyHudPanel) {
+            this.setupEnemyUI(gameState.enemy);
+        }
+        this.beamUI?.relayout?.();
+    }
 
     create() {
-        //Status
-        const heroHudFrame = this.add.graphics();
-        heroHudFrame.fillStyle(hexToInt(colors.panelFill), 0.78);
-        heroHudFrame.fillRoundedRect(42, 114, 178, 66, 6);
-        heroHudFrame.lineStyle(1.5, hexToInt(colors.panelEdge), 0.45);
-        heroHudFrame.strokeRoundedRect(42, 114, 178, 66, 6);
-        heroHudFrame.setDepth(-1);
+        const L = this.getTopLayout();
 
-        this.hpBar = new Healthbar(this, 50, 150, 160, 10, gameState.player.maxHP);
-        this.hpcounter = new counter(this, 50, 120, "HP", gameState.player.health);
-        this.spBar = new SPbar(this, 50, 160, 120, 10, gameState.player.maxShield || 100);
-        this.spcounter = new counter(this, 50, 135, "SP", gameState.player.shield);
-        this.playerStatusBox = this.add.container(50, 100);
-        this.enemyStatusBox = this.add.container(672, 110);
-        this.enemyFeed = new FeedText(this, 850, 250);
-        this.heroFeed = new FeedText(this, 10, 250);
+        // Top-Left: Player Frame + Thick HP Bar (number inside) + Thinner SP Bar below
+        this.playerHudPanel = makePanel(this, L.pFrameX, L.pFrameY, L.pFrameW, L.pFrameH, {
+            originX: 0,
+            originY: 0,
+            alpha: 0.94
+        });
+        this.playerHudPanel.setDepth(1);
+
+        const pBarX = L.pFrameX + L.framePadX;
+        const pNameY = L.pFrameY + L.framePadY + 8;
+        const pHpY = L.pFrameY + L.framePadY + L.headerH;
+        const pSpY = pHpY + L.hpH + L.barGap;
+
+        this.playerLabel = makeText(this, pBarX, pNameY, "HERO", "clean", {
+            fontSize: "13px",
+            fontStyle: "bold",
+            color: colors.text
+        }).setOrigin(0, 0.5);
+        this.playerLabel.setDepth(2);
+
+        this.hpBar = new Healthbar(this, pBarX, pHpY, L.barW, L.hpH, gameState.player.maxHP);
+        this.hpBar.setValue(gameState.player.health, 0);
+        this.hpBar.setDepth(2);
+
+        this.spBar = new SPbar(this, pBarX, pSpY, L.barW, L.spH, gameState.player.maxShield || 100);
+        this.spBar.setValue(gameState.player.shield, 0);
+        this.spBar.setDepth(2);
+
+        this.playerStatusBox = this.add.container(pBarX, L.pFrameY + L.pFrameH + 4).setDepth(2);
+        this.enemyStatusBox = this.add.container(L.eFrameX + L.eFrameW - L.framePadX, L.eFrameY + L.eFrameH + 26).setDepth(2);
+        this.enemyFeed = new FeedText(this, Math.round(L.W * 0.78), Math.round(L.H * 0.36));
+        this.heroFeed = new FeedText(this, Math.round(L.W * 0.12), Math.round(L.H * 0.36));
         this.statusSystem = new StatusSystem(this);
         this.statusSystem.updateStatus(gameState.player, this.playerStatusBox);
-        this.buildLegacyMeter();
-        this.updateLegacyMeter();
 
         // Combat status badges & special banner
-        this.specialBanner = this.add.text(480, 24, '', {
-            ...textStyles.LABEL,
+        this.specialBanner = makeText(this, L.centerX, L.centerY + L.centerH * 0.5 + 4, '', "clean", {
+            fontSize: "12px",
+            fontStyle: "bold",
             color: colors.highlight,
             backgroundColor: '#141a2bdd',
-            padding: { x: 10, y: 4 }
-        }).setOrigin(0.5, 0);
+            padding: { x: 8, y: 2 }
+        }).setOrigin(0.5, 0).setDepth(3);
         this.specialBanner.setVisible(false);
 
-        this.chargedBadge = this.add.text(50, 62, `CHARGED x${balance.charge.damageMult}`, {
-            ...textStyles.SMALL,
+        this.chargedBadge = makeText(this, pBarX, L.pFrameY + L.pFrameH + 26, `CHARGED x${balance.charge.damageMult}`, "clean", {
+            fontSize: "11px",
             fontStyle: 'bold',
-            color: '#66ddff',
-            backgroundColor: '#0f2744dd',
+            color: colors.water,
+            backgroundColor: '#141a2bdd',
             padding: { x: 6, y: 2 }
-        });
+        }).setDepth(2);
         this.chargedBadge.setVisible(false);
 
-        this.lastStanceBadge = this.add.text(50, 84, 'LAST STANCE', {
-            ...textStyles.SMALL,
+        this.lastStanceBadge = makeText(this, pBarX, L.pFrameY + L.pFrameH + 48, 'LAST STANCE', "clean", {
+            fontSize: "11px",
             fontStyle: 'bold',
-            color: colors.highlight,
-            backgroundColor: '#5c1812dd',
+            color: colors.fire,
+            backgroundColor: '#141a2bdd',
             padding: { x: 6, y: 2 }
-        });
+        }).setDepth(2);
         this.lastStanceBadge.setVisible(false);
 
-        // Pause Button (44px hit area)
+        // Top-Center: Pause button + Coin count side by side
         this.openPauseMenu = () => {
             if (this.isGameEnding || !this.sys?.isActive()) return;
             if (this.scene.isActive('PauseScene') || this.scene.isPaused('uiScene')) return;
+            this.beamUI?.selectionSystem?.clearSelection?.();
+            this.beamUI?.legacyTooltip?.setVisible(false);
             this.scene.pause('GameScene');
             this.scene.pause('uiScene');
             this.scene.launch('PauseScene');
+            this.scene.bringToTop('PauseScene');
         };
-        this.pause = this.add.image(38.4, 38.4, 'pauseCoin', 0);
-        this.pause.setScrollFactor(0);
-        this.pause.setDisplaySize(44, 44);
-        this.pause.setInteractive({ useHandCursor: true });
-        this.pause.on('pointerdown', this.openPauseMenu);
+
+        this.centerBar = makePanel(this, L.centerX, L.centerY, L.centerW, L.centerH, { alpha: 0.94 });
+        this.centerBar.setDepth(2);
+
+        const pauseOffsetX = -Math.round(L.centerW * 0.27);
+        this.pause = this.add.image(pauseOffsetX, 0, 'pauseCoin', 0).setOrigin(0.5);
+        this.pause.setDisplaySize(28, 28);
+        const pauseHit = this.add.zone(pauseOffsetX, 0, 44, 44).setInteractive({ useHandCursor: true });
+        pauseHit.on('pointerdown', this.openPauseMenu);
+
+        const div = this.add.rectangle(-4, 0, 2, L.centerH - 16, hexToInt(colors.panelEdge), 0.4);
+
+        this.coinCount = balance.startingCoins;
+        this.coin = this.add.image(14, 0, 'pauseCoin', 1).setOrigin(0.5).setDisplaySize(20, 20);
+        this.coinText = makeText(this, 28, 0, String(this.coinCount), "pixel", {
+            fontSize: "18px",
+            color: colors.highlight
+        }).setOrigin(0, 0.5);
+
+        this.centerBar.add([this.pause, pauseHit, div, this.coin, this.coinText]);
 
         this.onPauseKey = () => this.openPauseMenu();
         this.input.keyboard?.on('keydown-ESC', this.onPauseKey);
         this.input.keyboard?.on('keydown-P', this.onPauseKey);
 
-        // Coins
-        this.coinContainer = this.add.graphics();
-        this.coinContainer.fillStyle(hexToInt(colors.panelFill), 0.85);
-        this.coinContainer.fillRoundedRect(92, 24, 78, 28, 4);
-        this.coinContainer.lineStyle(1.5, hexToInt(colors.panelEdge), 0.55);
-        this.coinContainer.strokeRoundedRect(92, 24, 78, 28, 4);
-        this.coinCount = balance.startingCoins;
-        this.coin = this.add.image(108, 38, 'pauseCoin', 1).setDisplaySize(20, 20);
-        this.coinText = this.add.text(124, 38, this.coinCount, {
-            ...textStyles.LABEL,
-            color: colors.highlight
-        }).setOrigin(0, 0.5);
-
         this.isGameEnding = false;
         this.controls = new InputManager(this);
 
+        if (this.sys?.game?.canvas?.style) {
+            this.sys.game.canvas.style.touchAction = 'manipulation';
+        }
+
+        // Click/tap on empty space clears any highlighted option tile
+        this.onEmptySpaceTap = (_pointer, currentlyOver) => {
+            if (!this.beamUI?.selectionSystem?.highlighted) return;
+            const hitOption = Array.isArray(currentlyOver) && currentlyOver.some(obj => obj?.getData?.('isOptionTile'));
+            if (!hitOption) {
+                this.beamUI.selectionSystem.clearSelection();
+            }
+        };
+        this.input.on?.('pointerdown', this.onEmptySpaceTap);
+
         this.onEnemyUpdated = (enemy) => {
             if (!this.sys?.isActive()) return;
-            if (this.EhpBar) this.EhpBar.setHP(enemy.health, 1000);
-            if (this.EspBar) this.EspBar.setSP(enemy.shield, 1000);
-
-            if (this.enemyHpCounter) this.enemyHpCounter.setValue(enemy.health, 1000);
-            if (this.enemySpCounter) this.enemySpCounter.setValue(enemy.shield, 1000);
+            if (this.EhpBar) this.EhpBar.setHP(enemy.health, 600);
+            if (this.EspBar) this.EspBar.setSP(enemy.shield, 600);
             if (this.enemyStatusBox?.scene) {
-                this.statusSystem.updateStatus(enemy, this.enemyStatusBox);
+                this.statusSystem.updateStatus(enemy, this.enemyStatusBox, true);
             }
             this.refreshCombatHUD();
         };
 
         this.onPlayerUpdated = (player) => {
             if (!this.sys?.isActive()) return;
-            this.hpBar.setHP(player.health, 1900);
-            this.spBar.setSP(player.shield, 1900);
-            this.hpcounter.setValue(player.health, 1900);
-            this.spcounter.setValue(player.shield, 1900);
+            this.hpBar.setHP(player.health, 600);
+            this.spBar.setSP(player.shield, 600);
             this.statusSystem.updateStatus(player, this.playerStatusBox);
             this.refreshCombatHUD();
         };
 
         this.onLastStanceTriggered = () => {
             if (!this.sys?.isActive()) return;
+            const curW = this.scale.width;
+            const curH = this.scale.height;
             if (!getSetting("reduceFlashing")) {
-                const flash = this.add.rectangle(480, 270, 960, 540, 0xff5500, 0.45);
+                const flash = this.add.rectangle(curW / 2, curH / 2, curW, curH, hexToInt(colors.fire), 0.35);
                 flash.setDepth(500);
                 this.tweens.add({
                     targets: flash,
@@ -513,11 +588,11 @@ export default class uiScene extends Phaser.Scene {
             }
             this.beamUI?.textBubbleVfx?.showText(
                 "LAST STANCE!",
-                220,
-                220,
+                Math.round(curW * 0.23),
+                Math.round(curH * 0.4),
                 1600,
-                textStyles.TITLE.fontFamily,
-                "28px",
+                undefined,
+                "24px",
                 colors.panelFill,
                 colors.highlight
             );
@@ -542,34 +617,49 @@ export default class uiScene extends Phaser.Scene {
             });
         };
 
+        this.onLegacyUpdated = () => {
+            if (!this.sys?.isActive()) return;
+            this.beamUI?.updateLegacyIcons?.();
+        };
+
         gameState.on('enemy-updated', this.onEnemyUpdated);
         gameState.on('player-updated', this.onPlayerUpdated);
         gameState.on('last-stance-triggered', this.onLastStanceTriggered);
         gameState.on('player-dead', this.onPlayerDead);
+        gameState.on('legacy-updated', this.onLegacyUpdated);
+
+        this.onScaleResize = () => {
+            if (this.sys?.isActive()) {
+                this.relayoutTopBar();
+                refreshCleanTexts(this);
+            }
+        };
+        this.scale.on('resize', this.onScaleResize);
+        if (typeof window !== 'undefined') {
+            window.addEventListener('resize', this.onScaleResize);
+        }
 
         this.events.once('shutdown', () => {
             this.clearEnemyUI();
-            if (this.legacyBars) {
-                Object.values(this.legacyBars).forEach((entry) => entry.pulseTween?.stop?.());
-            }
-            if (this.legacyContainer) {
-                this.legacyContainer.destroy(true);
-                this.legacyContainer = null;
-                this.legacyBars = null;
-            }
-            if (this.legacyTooltip) {
-                this.legacyTooltip.destroy();
-                this.legacyTooltip = null;
+            this.hpBar?.destroy();
+            this.spBar?.destroy();
+            this.scale.off('resize', this.onScaleResize);
+            if (typeof window !== 'undefined') {
+                window.removeEventListener('resize', this.onScaleResize);
             }
             gameState.off('enemy-updated', this.onEnemyUpdated);
             gameState.off('player-updated', this.onPlayerUpdated);
             gameState.off('last-stance-triggered', this.onLastStanceTriggered);
             gameState.off('player-dead', this.onPlayerDead);
+            gameState.off('legacy-updated', this.onLegacyUpdated);
             this.input.keyboard?.off('keydown-ESC', this.onPauseKey);
             this.input.keyboard?.off('keydown-P', this.onPauseKey);
+            if (this.onEmptySpaceTap) {
+                this.input.off?.('pointerdown', this.onEmptySpaceTap);
+            }
         });
 
-        // Initialize BeamUI Component
+        // Initialize BeamUI Component (bottom strip <= 15% height)
         this.beamUI = new BeamUI(this);
         this.beamUI.container.setDepth(2);
 
@@ -583,7 +673,8 @@ export default class uiScene extends Phaser.Scene {
                     ? balance.charge.coinCapWhileCharged
                     : balance.coinCap;
                 this.coinCount = Math.min(cap, this.coinCount + balance.coinsPerTurn);
-                this.coinText.setText(this.coinCount);
+                this.coinText.setText(String(this.coinCount));
+                this.beamUI?.updateSelectionStates?.();
                 this.beamUI?.shop?.refreshAffordability?.();
             }
 
@@ -605,40 +696,29 @@ export default class uiScene extends Phaser.Scene {
             this.refreshCombatHUD();
         };
 
-        // Event listeners for shop selections and scene progression
         this.events.on('scene-over', (coins) => {
             if (!this.sys?.isActive() || this.isGameEnding) return;
             this.coinCount = coins;
-            this.coinText.setText(this.coinCount);
+            this.coinText.setText(String(this.coinCount));
             this.endCombat();
             this.statusSystem.updateStatus(gameState.player, this.playerStatusBox);
         });
 
-        this.events.on('core_selected', coins => {
+        const onPartSelected = (coins) => {
             this.coinCount = coins;
-            this.coinText.setText(this.coinCount);
+            this.coinText.setText(String(this.coinCount));
             this.beamUI?.updateRefreshButtons();
             this.beamUI?.updateChargeButton();
+            this.beamUI?.updateSelectionStates?.();
             this.beamUI?.shop?.refreshAffordability?.();
-        });
-        this.events.on('particle_selected', coins => {
-            this.coinCount = coins;
-            this.coinText.setText(this.coinCount);
-            this.beamUI?.updateRefreshButtons();
-            this.beamUI?.updateChargeButton();
-            this.beamUI?.shop?.refreshAffordability?.();
-        });
-        this.events.on('ring_selected', coins => {
-            this.coinCount = coins;
-            this.coinText.setText(this.coinCount);
-            this.beamUI?.updateRefreshButtons();
-            this.beamUI?.updateChargeButton();
-            this.beamUI?.shop?.refreshAffordability?.();
-        });
+        };
+        this.events.on('core_selected', onPartSelected);
+        this.events.on('particle_selected', onPartSelected);
     }
 
     update(time, delta) {
         if (this.isGameEnding) return;
+        this.updateEnemyIntentPosition();
         if (this.beamUI) {
             this.beamUI.update(time, delta);
         }

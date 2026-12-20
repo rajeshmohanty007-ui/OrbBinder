@@ -1,33 +1,91 @@
-import Shop from "../components/Shop";
+import Phaser from "phaser";
 
 export default class selectionSystem {
     constructor(scene) {
-        this.scene = scene;
+        this.scene = scene; // BeamUI
+        this.highlighted = null; // { type, name, el }
+        this.highLighter = null;
     }
-    selectCore(name, el) {
-        this.showHighLighter(name, el, this.scene.coreContainer);
-    }
-    selectParticle(name, el) {
-        this.showHighLighter(name, el, this.scene.particleContainer);
-    }
-    selectRing(name, el) {
-        this.showHighLighter(name, el, this.scene.ringContainer);
-    }
-    showHighLighter(name, el, container) {
-        if (this.scene.beamAnimationRunning) return;
-        if (Object.values(this.scene.beam).includes(name)) return;
-        if (this.highLighter) this.highLighter.destroy();
-        this.highLighter = this.scene.add.image(el.x, el.y, 'highlighter');
-        this.highLighter.setDisplaySize(48, 48);
-        this.highLighter.setOrigin(0, 0);
-        container.add(this.highLighter);
-        this.showShop(name, el);
-    }
-    showShop(name, el) {
-        this.scene.shop.update(name, el);
 
+    isHighlighted(type, name) {
+        return Boolean(
+            this.highlighted &&
+            this.highlighted.type === type &&
+            this.highlighted.name === name
+        );
     }
+
+    /**
+     * Two-step click/tap state flow:
+     * 1) First click/tap (or different option): highlight + show details.
+     * 2) Second click/tap on the SAME highlighted option: buy/equip (or shake price if unaffordable).
+     */
+    handleTileTap(type, name, el) {
+        if (this.scene.beamAnimationRunning || this.scene.menuEnabled === false) return;
+
+        if (this.isHighlighted(type, name)) {
+            const bought = this.scene.shop.buyItem(type, name);
+            if (bought) {
+                this.clearSelection();
+            } else {
+                this.scene.shop.shakePrice?.();
+            }
+            return;
+        }
+
+        const container = type === 'core' ? this.scene.coreContainer : this.scene.particleContainer;
+        this.showHighLighter(type, name, el, container);
+    }
+
+    selectCore(name, el) {
+        this.handleTileTap('core', name, el);
+    }
+
+    selectParticle(name, el) {
+        this.handleTileTap('particle', name, el);
+    }
+
+    showHighLighter(type, name, el, container) {
+        if (!el || !container) return;
+        this.destroyHighlighter();
+
+        const size = el.btnW || this.scene.getStripLayout?.().tileSize || 48;
+        this.highLighter = this.scene.add.image(el.x, el.y, 'highlighter');
+        this.highLighter.setDisplaySize(size, size);
+        this.highLighter.setOrigin(0, 0);
+        const nearest = Phaser?.Textures?.FilterMode?.NEAREST;
+        if (nearest !== undefined) {
+            this.highLighter.texture?.setFilter?.(nearest);
+        }
+        container.add(this.highLighter);
+
+        this.highlighted = { type, name, el };
+        this.scene.shop.showDetails(name);
+    }
+
+    previewHover(name) {
+        if (this.scene.beamAnimationRunning || this.scene.menuEnabled === false) return;
+        this.scene.shop.showDetails(name);
+    }
+
+    endHover() {
+        if (this.highlighted) {
+            this.scene.shop.showDetails(this.highlighted.name);
+        } else {
+            this.scene.shop.showEmptyHint();
+        }
+    }
+
+    destroyHighlighter() {
+        if (this.highLighter) {
+            this.highLighter.destroy();
+            this.highLighter = null;
+        }
+    }
+
     clearSelection() {
-        if (this.highLighter) this.highLighter.destroy();
+        this.highlighted = null;
+        this.destroyHighlighter();
+        this.scene.shop?.showEmptyHint?.();
     }
 }

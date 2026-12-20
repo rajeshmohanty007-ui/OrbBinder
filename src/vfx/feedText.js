@@ -1,4 +1,5 @@
 import { delay } from "../utils/delay";
+import { textStyles } from "../ui/theme.js";
 
 export default class FeedText {
     constructor(scene, x, y) {
@@ -9,16 +10,19 @@ export default class FeedText {
     }
 
     async showFeed(textValue, color) {
-        const offset = this.container.getAll().length * 24;
-        const text = this.scene.add.text(0, offset, textValue, { fontSize: 16, fontStyle: 'bold', fontFamily: 'Orbitron', color: color });
+        const offset = this.container.getAll().length * 22;
+        const text = this.scene.add.text(0, offset, textValue, {
+            ...textStyles.LABEL,
+            color
+        });
         this.container.add(text);
 
         this.scene.tweens.add({
             targets: text,
-            delay: 1000,
-            y: text.y - 50,
+            delay: 900,
+            y: text.y - 44,
             alpha: 0,
-            duration: 1000,
+            duration: 900,
             onComplete: () => {
                 text.destroy();
             }
@@ -27,10 +31,10 @@ export default class FeedText {
     }
 
     async AddDamage(textValue) {
-        await this.showFeed(textValue, '#ff0000');
+        await this.showFeed(textValue, '#ff6b5a');
     }
 
     async AddHealing(healing) {
-        await this.showFeed(healing, '#00ff00');
+        await this.showFeed(healing, '#6be08c');
     }
 }

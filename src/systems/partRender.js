@@ -1,6 +1,8 @@
+import Phaser from "phaser";
 import balance from "../data/balance.json";
 import { gameState } from "../data/gameState";
 import { getSetting } from "../ui/settings.js";
+import { colors, makeText } from "../ui/theme.js";
 
 function shuffleArray(arr) {
     const copy = [...arr];
@@ -88,7 +90,7 @@ export function rollCoreNames(
 
 export default class PartRender {
     constructor(scene) {
-        this.scene = scene;
+        this.scene = scene; // BeamUI
     }
 
     getSpecialTint(element) {
@@ -97,23 +99,98 @@ export default class PartRender {
         return special.type === "surge" ? 0xffe066 : 0x7766bb;
     }
 
-    bindPartSelectHandler(type, name, el) {
-        el.removeAllListeners('pointerdown');
-        el.on('pointerdown', () => {
-            if (type === 'core') {
-                this.scene.selectionSystem.selectCore(name, el);
-            } else if (type === 'particle') {
-                this.scene.selectionSystem.selectParticle(name, el);
-            } else if (type === 'ring') {
-                this.scene.selectionSystem.selectRing(name, el);
-            }
+    createSelectionButton(type, name, meta, x, y, size) {
+        const phaserScene = this.scene.scene;
+        const nearest = Phaser?.Textures?.FilterMode?.NEAREST;
+
+        // Original gold square button with element underline directly from beamSheet
+        const btn = phaserScene.add.container(x, y);
+        const icon = phaserScene.add.image(size / 2, size / 2, 'beamSheet', name).setOrigin(0.5);
+        icon.setDisplaySize(size, size);
+        if (nearest !== undefined) {
+            icon.texture?.setFilter?.(nearest);
+        }
+
+        const baseTint = this.getSpecialTint(meta?.element);
+        if (baseTint !== null) {
+            icon.setTint(baseTint);
+        }
+        if (type === 'core' && (meta?.cost ?? 0) >= 10 && !getSetting("reduceFlashing")) {
+            this.scene.textBubbleVfx.Breathe(icon);
+        }
+
+        // Small cost number badge in bottom-right corner (clean font, no background box)
+        const costTxt = makeText(phaserScene, size - 3, size - 2, String(meta?.cost ?? 0), "clean", {
+            fontSize: "11px",
+            fontStyle: "bold",
+            color: colors.highlight,
+            strokeThickness: 3
+        }).setOrigin(1, 1);
+
+        const hit = phaserScene.add.zone(size / 2, size / 2, Math.max(44, size), Math.max(44, size))
+            .setInteractive({ useHandCursor: true });
+        hit.setData('isOptionTile', true);
+
+        btn.add([icon, costTxt, hit]);
+
+        btn.setData('partType', type);
+        btn.setData('partName', name);
+        btn.setData('partCost', meta?.cost ?? 0);
+        btn.setData('partElement', meta?.element ?? null);
+        btn.setData('baseTint', baseTint);
+        btn.icon = icon;
+        btn.costTxt = costTxt;
+        btn.hitZone = hit;
+        btn.btnW = size;
+        btn.btnH = size;
+
+        // Desktop-only hover previews details in fixed panel without changing selection
+        hit.on('pointerover', (pointer) => {
+            if (pointer?.wasTouch) return;
+            this.scene.selectionSystem.previewHover(name);
         });
+
+        hit.on('pointerout', (pointer) => {
+            if (pointer?.wasTouch) return;
+            this.scene.selectionSystem.endHover();
+        });
+
+        // Two-step click/tap state flow (never depends on hover)
+        hit.on('pointerdown', (pointer, lx, ly, event) => {
+            event?.stopPropagation?.();
+            this.scene.pulseIconClick?.(btn);
+            this.scene.selectionSystem.handleTileTap(type, name, btn);
+        });
+
+        return btn;
+    }
+
+    refreshRow(type, picked) {
+        const container = type === 'core' ? this.scene.coreContainer : this.scene.particleContainer;
+        const dbMap = type === 'core' ? this.scene.data.core : this.scene.data.particle;
+        if (!container) return;
+
+        if (type === 'core') {
+            this.scene.coreShopGen = (this.scene.coreShopGen ?? 0) + 1;
+        } else {
+            this.scene.particleShopGen = (this.scene.particleShopGen ?? 0) + 1;
+        }
+        container.removeAll(true);
+
+        const layout = this.scene.getStripLayout?.() || { tileSize: 48, selGap: 6 };
+        const size = layout.tileSize;
+        const gap = layout.selGap;
+
+        for (let i = 0; i < picked.length; i++) {
+            const name = picked[i];
+            const meta = dbMap[name];
+            const btn = this.createSelectionButton(type, name, meta, i * (size + gap), 0, size);
+            container.add(btn);
+        }
+        this.scene.updateSelectionStates?.();
     }
 
     refreshCore(part, isFirstDraw = false) {
-        const l = 960;
-        this.scene.coreShopGen = (this.scene.coreShopGen ?? 0) + 1;
-        this.scene.coreContainer.removeAll(true);
         const picked = rollCoreNames(
             part,
             this.scene.data.core,
@@ -121,69 +198,16 @@ export default class PartRender {
             gameState.specialTurn,
             isFirstDraw
         );
-        for (let j = 0; j < picked.length; j++) {
-            const name = picked[j];
-            const elData = this.scene.data.core[name];
-            const el = this.scene.add.image(j * l * 0.05, 0, 'beamSheet', name);
-            el.setOrigin(0, 0);
-            el.setDisplaySize(l * 0.05, l * 0.05);
-            el.setInteractive({ useHandCursor: true });
-
-            const baseTint = this.getSpecialTint(elData.element);
-            el.setData('baseTint', baseTint);
-            if (baseTint !== null) {
-                el.setTint(baseTint);
-            }
-
-            if (elData.cost >= 10 && !getSetting("reduceFlashing")) {
-                this.scene.textBubbleVfx.Breathe(el);
-            }
-            this.bindPartSelectHandler('core', name, el);
-            this.scene.coreContainer.add(el);
-        }
+        this.refreshRow('core', picked);
     }
 
     refreshParticle(part) {
-        const l = 960;
-        this.scene.particleShopGen = (this.scene.particleShopGen ?? 0) + 1;
-        this.scene.particleContainer.removeAll(true);
         const picked = shuffleArray(part).slice(0, 4);
-        for (let j = 0; j < picked.length; j++) {
-            const name = picked[j];
-            const elData = this.scene.data.particle[name];
-            const el = this.scene.add.image(j * l * 0.05, 0, 'beamSheet', name);
-            el.setOrigin(0, 0);
-            el.setDisplaySize(l * 0.05, l * 0.05);
-            el.setInteractive({ useHandCursor: true });
-
-            const baseTint = this.getSpecialTint(elData?.element);
-            el.setData('baseTint', baseTint);
-            if (baseTint !== null) {
-                el.setTint(baseTint);
-            }
-
-            this.bindPartSelectHandler('particle', name, el);
-            this.scene.particleContainer.add(el);
-        }
-    }
-
-    refreshRing() {
-        const l = 960;
-        this.scene.ringShopGen = (this.scene.ringShopGen ?? 0) + 1;
-        this.scene.ringContainer.removeAll(true);
-        for (let i = 0; i < 3; i++) {
-            const el = this.scene.add.image(i * l * 0.05, 0, 'ringUI', i);
-            el.setOrigin(0, 0);
-            el.setDisplaySize(l * 0.05, l * 0.05);
-            el.setInteractive({ useHandCursor: true });
-            this.bindPartSelectHandler('ring', this.scene.rings[i], el);
-            this.scene.ringContainer.add(el);
-        }
+        this.refreshRow('particle', picked);
     }
 
     refresh(isFirstDraw = false) {
         this.refreshCore(this.scene.cores, isFirstDraw);
         this.refreshParticle(this.scene.particles);
-        this.refreshRing();
     }
 }

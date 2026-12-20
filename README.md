@@ -9,7 +9,7 @@
 In **OrbBinder**, combat is not about simple sword slashes—it is about **alchemical engineering**:
 1. **Dungeon Traversal:** Run and sprint through the dungeon ruins.
 2. **Combat Encounters:** Approaching an enemy locks the camera into a cinematic encounter view and launches the **Beam Maker** interface.
-3. **Beam Crafting (Core + Particle + Ring):** Assemble an energy beam using your available coins. Match elements for massive synergy multipliers, apply status ailments (Burn, Attack Down, SP Gain, Shield Break), and unleash devastating elemental attacks.
+3. **Beam Crafting (Core + Particle):** Assemble an energy beam using your available coins. Match elements for massive synergy multipliers, apply status ailments (Burn, Attack Down, SP Gain, Shield Break), and unleash devastating elemental attacks.
 4. **Gradual Damage & Shield System:** Attacks deal damage across enemy Shield Points (SP) and Health Points (HP) with dynamic visual health bar animations.
 5. **Dungeon Progression:** Defeat enemies to earn currency bounties and trigger real-time chunk reconstruction to press deeper into the dungeon.
 
@@ -29,10 +29,9 @@ In **OrbBinder**, combat is not about simple sword slashes—it is about **alche
 When you get close to an enemy, combat initiates and the **Beam Maker** appears:
 - **Core (1st slot):** Select 1 Core element (Fire, Water, Wind, Earth, etc.) as the base energy of your beam.
 - **Particle (2nd slot):** Select 1 Particle modifier to enhance damage and trigger special effects. Matching the particle element to the core element grants bonus synergy damage!
-- **Ring (3rd slot):** Select a Catalyst Ring to amplify beam damage and effects.
 - **Refresh:** Click the Refresh buttons if you want to re-roll available Cores or Particles.
 - **Coin Budget:** Every component costs coins. Keep an eye on your coin wallet in the top bar!
-- **Firing:** Once all three components are slotted, the beam automatically charges and fires across the screen.
+- **Firing:** Once your Core (and optional Particle) are slotted, fire the beam across the screen.
 
 ---
 

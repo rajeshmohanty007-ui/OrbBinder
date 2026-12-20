@@ -26,10 +26,5 @@
     "leaves": {"element":"earth", "damage":6, "cost":1, "effect":[{"type":"heal","value":6,"for":"hero"}]},
     "sand":   {"element":"earth", "damage":10,"cost":2, "effect":[{"type":"poison","value":5,"duration":3,"for":"enemy"},{"type":"cleanse","removes":["weaken"],"for":"hero"}]},
     "fossil": {"element":"earth", "damage":8, "cost":3, "effect":[{"type":"heal","value":10,"for":"hero"}]}
-  },
-  "rings": {
-    "yellow": {"damage":7,  "cost":2},
-    "purple": {"damage":14, "cost":4},
-    "black":  {"damage":22, "cost":6}
   }
 }

@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import balance from "./balance.json";
+import { getLegacyTier } from "./logics/damageCalculator";
 
 export function buildResistSet(element, isResistant) {
     if (!isResistant || !element) return new Set();
@@ -107,11 +108,23 @@ class GameStateManager extends Phaser.Events.EventEmitter {
 
     updateLegacy(coreElement) {
         if (!coreElement || !Object.prototype.hasOwnProperty.call(this.legacy, coreElement)) return;
+        const prevTier = getLegacyTier(this.legacy[coreElement]);
         this.legacy[coreElement] += 1;
+        const nextTier = getLegacyTier(this.legacy[coreElement]);
+
         const beaten = getBeatenElement(coreElement);
         if (beaten && Object.prototype.hasOwnProperty.call(this.legacy, beaten)) {
             this.legacy[beaten] = Math.max(0, this.legacy[beaten] - 1);
         }
+
+        if (nextTier > prevTier) {
+            this.emit('legacy-tier-up', {
+                element: coreElement,
+                tier: nextTier,
+                count: this.legacy[coreElement]
+            });
+        }
+        this.emit('legacy-updated', this.legacy);
     }
 
     damagePlayer(healthDamage = 0, shieldDamage = 0) {

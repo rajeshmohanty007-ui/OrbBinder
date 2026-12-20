@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { colors, textStyles, spacing } from "../ui/theme.js";
+import { colors, spacing, makeText, refreshCleanTexts } from "../ui/theme.js";
 import { makePanel, makeButton, makeTitle } from "../ui/uiKit.js";
 import { buildSettingsContent } from "../ui/settingsPanel.js";
 import { getSetting } from "../ui/settings.js";
@@ -32,6 +32,13 @@ export default class PauseScene extends Phaser.Scene {
     }
 
     create() {
+        // Ensure PauseScene renders and captures input above uiScene and GameScene
+        this.scene.bringToTop();
+        this.input.setTopOnly(true);
+
+        const W = this.scale.width;
+        const H = this.scale.height;
+
         const gs = this.scene.get("GameScene");
         const ui = this.scene.get("uiScene");
         const levelNum = Number.isFinite(Number(gs?.levelNumber))
@@ -42,19 +49,19 @@ export default class PauseScene extends Phaser.Scene {
         const coins = Number.isFinite(ui?.coinCount) ? ui.coinCount : null;
 
         // Screen-sized dim shade fading in over 150ms
-        const shade = this.add.rectangle(480, 270, 960, 540, 0x050811, 0);
+        const shade = this.add.rectangle(W / 2, H / 2, W, H, 0x050811, 0);
         shade.setScrollFactor(0);
         shade.setInteractive(); // Block clicks behind pause modal
         this.tweens.add({
             targets: shade,
-            alpha: 0.6,
+            alpha: 0.65,
             duration: 150,
             ease: "Sine.easeOut"
         });
 
-        const panelW = 360;
-        const panelH = 320;
-        const panel = makePanel(this, 480, 270, panelW, panelH);
+        const panelW = Math.min(360, W - 32);
+        const panelH = Math.min(320, H - 32);
+        const panel = makePanel(this, W / 2, H / 2, panelW, panelH);
         panel.setScrollFactor(0);
 
         const title = makeTitle(this, 0, -panelH / 2 + 6, "PAUSED", {
@@ -74,8 +81,8 @@ export default class PauseScene extends Phaser.Scene {
         if (coins !== null) infoParts.push(`Coins: ${coins}`);
 
         if (infoParts.length > 0) {
-            const infoText = this.add.text(0, -108, infoParts.join("  .  "), {
-                ...textStyles.SMALL,
+            const infoText = makeText(this, 0, -108, infoParts.join("  •  "), "clean", {
+                fontSize: "13px",
                 color: colors.muted
             }).setOrigin(0.5);
             mainView.add(infoText);
@@ -141,8 +148,8 @@ export default class PauseScene extends Phaser.Scene {
             }
         });
 
-        const confirmPrompt = this.add.text(-118, 0, "Lose this fight?", {
-            ...textStyles.SMALL,
+        const confirmPrompt = makeText(this, -118, 0, "Lose this fight?", "clean", {
+            fontSize: "13px",
             color: colors.danger
         }).setOrigin(0, 0.5);
 
@@ -180,9 +187,24 @@ export default class PauseScene extends Phaser.Scene {
 
         // Esc or P resumes while paused
         const onResumeKey = () => this.resumeGame();
+        const onResize = () => {
+            const curW = this.scale.width;
+            const curH = this.scale.height;
+            shade.setPosition(curW / 2, curH / 2).setSize(curW, curH);
+            panel.setPosition(curW / 2, curH / 2);
+            refreshCleanTexts(this);
+        };
+        this.scale.on("resize", onResize);
+        if (typeof window !== "undefined") {
+            window.addEventListener("resize", onResize);
+        }
         this.input.keyboard?.on("keydown-ESC", onResumeKey);
         this.input.keyboard?.on("keydown-P", onResumeKey);
         this.events.once("shutdown", () => {
+            this.scale.off("resize", onResize);
+            if (typeof window !== "undefined") {
+                window.removeEventListener("resize", onResize);
+            }
             this.input.keyboard?.off("keydown-ESC", onResumeKey);
             this.input.keyboard?.off("keydown-P", onResumeKey);
         });

@@ -82,7 +82,6 @@ export default class BootScene extends Phaser.Scene {
         // --- UI Scene Assets ---
         this.load.spritesheet('pauseCoin', '/src/assets/UI/pauseCoin.png', { frameWidth: 32, frameHeight: 32 });
         this.load.spritesheet('AoE', '/src/assets/UI/AoE.png', { frameWidth: 64, frameHeight: 64 });
-        this.load.spritesheet('ringUI', '/src/assets/UI/Rings.png', { frameWidth: 64, frameHeight: 64 });
         this.load.image('highlighter', '/src/assets/UI/highlighter.png');
 
         this.load.image('beamMaker', '/src/assets/UI/BeamMaker.png');

@@ -1,3 +1,6 @@
+import Phaser from "phaser";
+import { makeText } from "../ui/theme.js";
+
 export default class StatusSystem {
     constructor(scene) {
         this.status = [this];
@@ -15,27 +18,30 @@ export default class StatusSystem {
     tintHelper = {
         "weaken": 0x66ccff
     }
-    updateStatus(entity, container) {
+    updateStatus(entity, container, alignRight = false) {
         container.removeAll(true);
-        (entity?.status || []).forEach((s, i) => {
+        const list = (entity?.status || []).filter(s => this.indexHelper[s.type] !== undefined);
+        const nearest = Phaser?.Textures?.FilterMode?.NEAREST;
+        list.forEach((s, i) => {
             const index = this.indexHelper[s.type];
-            if (index === undefined) return;
-            const slotX = i * 26;
+            const slotX = alignRight ? -(i + 1) * 24 : i * 24;
             const img = this.scene.add.image(slotX, 0, 'AoE', index);
             img.setOrigin(0, 0);
-            img.setScale(0.25);
+            img.setDisplaySize(18, 18);
+            if (nearest !== undefined) {
+                img.texture?.setFilter?.(nearest);
+            }
             if (this.tintHelper[s.type] !== undefined) {
                 img.setTint(this.tintHelper[s.type]);
             }
             container.add(img);
 
             if (typeof s.duration === "number") {
-                const turns = this.scene.add.text(slotX + 14, 5, String(s.duration), {
+                const turns = makeText(this.scene, slotX + 12, 8, String(s.duration), "clean", {
                     fontSize: '10px',
-                    fontFamily: 'Arial',
                     fontStyle: 'bold',
                     color: '#ffffff',
-                    backgroundColor: '#000000aa',
+                    backgroundColor: '#090d16cc',
                     padding: { x: 2, y: 0 }
                 });
                 turns.setOrigin(0, 0);

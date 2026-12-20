@@ -1,19 +1,22 @@
 
+import { makeText, CLEAN_FONT_FAMILY } from "../ui/theme.js";
+
 export default class TextBubbleVfx {
     constructor(scene) {
         this.scene = scene;
     }
-    async showText(text, x = 100, y = 100, duration = 1000, font = "Fantasy", fontSize = "32px", backgroundColor = "#000000", textColor = "#ffffff") {
-        const bubbleText = this.scene.add.text(x, y, text, {
-            fontFamily: font,
+    async showText(text, x = 100, y = 100, duration = 1000, font = CLEAN_FONT_FAMILY, fontSize = "16px", backgroundColor = "#141a2b", textColor = "#f2e6c9") {
+        const bubbleText = makeText(this.scene, x, y, text, "clean", {
+            fontFamily: font || CLEAN_FONT_FAMILY,
             fontSize: fontSize,
+            fontStyle: "bold",
             color: textColor,
             backgroundColor: backgroundColor,
             padding: {
-                x: 10,
-                y: 5
+                x: 8,
+                y: 4
             }
-        })
+        });
 
         bubbleText.setOrigin(0.5);
         bubbleText.setScale(0.5);

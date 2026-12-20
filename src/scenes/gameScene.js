@@ -208,13 +208,16 @@ export default class GameScene extends Phaser.Scene {
         this.groundGroup = this.physics.add.staticGroup();
         const cols = 40;
         const rows = 3;
+        const groundY = 360;
+        const groundTopOffset = 12;
+        this.groundFeetY = groundY + groundTopOffset;
         for (let i = 0; i < cols; i++) {
-            const tile = this.groundGroup.create(i * 64, 360, 'ground', 0);
+            const tile = this.groundGroup.create(i * 64, groundY, 'ground', 0);
             tile.setOrigin(0, 0);
             tile.setDepth(2);
             tile.refreshBody();
             tile.setSize(64, 52);
-            tile.setOffset(0, 12);
+            tile.setOffset(0, groundTopOffset);
         }
         for (let i = 0; i < rows; i++) {
             for (let j = 0; j < cols; j++) {
@@ -273,7 +276,6 @@ export default class GameScene extends Phaser.Scene {
         };
         uiScene.events.on('core_selected', this.onBeamPartSelectedHandler);
         uiScene.events.on('particle_selected', this.onBeamPartSelectedHandler);
-        uiScene.events.on('ring_selected', this.onBeamPartSelectedHandler);
 
         this.enemyReact = new EnemyReact(this);
         this.onEnemyTurnHandler = async () => {
@@ -350,9 +352,21 @@ export default class GameScene extends Phaser.Scene {
         };
         gameState.on('enemy-updated', this.onEnemyUpdatedHandler);
 
+        if (this.onLegacyTierUpHandler) {
+            gameState.off('legacy-tier-up', this.onLegacyTierUpHandler);
+        }
+        this.onLegacyTierUpHandler = ({ element, tier }) => {
+            if (!this.sys?.isActive() || !this.hero?.active) return;
+            this.particles?.playLegacyActivation(this.hero, element, tier);
+        };
+        gameState.on('legacy-tier-up', this.onLegacyTierUpHandler);
+
         this.events.once('shutdown', () => {
             if (this.onEnemyUpdatedHandler) {
                 gameState.off('enemy-updated', this.onEnemyUpdatedHandler);
+            }
+            if (this.onLegacyTierUpHandler) {
+                gameState.off('legacy-tier-up', this.onLegacyTierUpHandler);
             }
             const activeUiScene = this.scene.get('uiScene');
             if (activeUiScene?.events) {
@@ -361,7 +375,6 @@ export default class GameScene extends Phaser.Scene {
                 if (this.onBeamPartSelectedHandler) {
                     activeUiScene.events.off('core_selected', this.onBeamPartSelectedHandler);
                     activeUiScene.events.off('particle_selected', this.onBeamPartSelectedHandler);
-                    activeUiScene.events.off('ring_selected', this.onBeamPartSelectedHandler);
                 }
             }
             if (this.onEnemyAttackOverHandler) {
@@ -372,6 +385,12 @@ export default class GameScene extends Phaser.Scene {
             this.particles.stopPoison(true);
             this.parallax?.destroy();
         });
+    }
+    getFeetScreenY() {
+        const cam = this.cameras?.main;
+        const worldFeetY = this.groundFeetY ?? 372;
+        if (!cam) return worldFeetY;
+        return (worldFeetY - cam.worldView.y) * cam.zoom;
     }
     spawnEnemySprite(x) {
         const vis = getEnemyVisual(gameState.enemy);

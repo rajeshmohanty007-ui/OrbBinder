@@ -1,13 +1,13 @@
 """Bake element-recolored sheets for OrbBinder enemies.
 Usage (from the repo root):  python tools/bake_variants.py
-Reads  src/assets/sprites/creeper_sps.png and PoisonBall.png
-Writes src/assets/sprites/creeper_<element>.png and poisonball_<element>.png
+Reads  public/assets/sprites/creeper_sps.png and PoisonBall.png
+Writes public/assets/sprites/creeper_<element>.png and poisonball_<element>.png
 Pixel colors are swapped EXACTLY (no tint, no blending), so the flat 5-colour look is preserved.
 """
 from PIL import Image
 import os, sys
 
-SRC_DIR = os.path.join('src', 'assets', 'sprites')
+SRC_DIR = os.path.join('public', 'assets', 'sprites')
 H = lambda s: tuple(int(s[i:i+2], 16) for i in (1, 3, 5))
 
 # slot -> original colour in creeper_sps.png

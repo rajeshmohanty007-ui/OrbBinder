@@ -1005,7 +1005,7 @@ export default class BeamUI {
             return;
         }
 
-        await delay(1300);
+        await delay(this.scene, 1300);
         if (!this.scene?.sys?.isActive() || !GameScene?.sys?.isActive()) {
             this.beamAnimationRunning = false;
             return;
@@ -1022,7 +1022,7 @@ export default class BeamUI {
         if (gameState.enemy.health <= 0) {
             this.handleEnemyDefeated();
         } else {
-            await delay(500);
+            await delay(this.scene, 500);
             if (!this.scene?.sys?.isActive() || !GameScene?.sys?.isActive() || gameState.player.health <= 0 || this.scene.isGameEnding) {
                 return;
             }

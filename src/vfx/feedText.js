@@ -27,7 +27,7 @@ export default class FeedText {
                 text.destroy();
             }
         });
-        await delay(500);
+        await delay(this.scene, 500);
     }
 
     async AddDamage(textValue) {

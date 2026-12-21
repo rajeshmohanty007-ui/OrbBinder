@@ -7,7 +7,7 @@ import db from "./db.json";
 export const BEAM_ASSET_MAP = Object.fromEntries(
     Object.entries(db.core).map(([core, meta]) => {
         const element = meta.element;
-        const basePath = `/src/assets/beams/${element}/${core}/${core}`;
+        const basePath = `assets/beams/${element}/${core}/${core}`;
         return [
             core,
             {

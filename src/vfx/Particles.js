@@ -17,9 +17,11 @@ export default class Particles {
             blendMode: 'ADD',
         });
         emitter.emitParticle(10);
-        setTimeout(() => {
-            emitter.destroy();
-        }, 500);
+        this.scene.time.delayedCall(500, () => {
+            if (emitter.active) {
+                emitter.destroy();
+            }
+        });
     }
     Smoke(x, y) {
         const emitter = this.scene.add.particles(x, y, 'particles', {
@@ -31,9 +33,11 @@ export default class Particles {
             blendMode: 'ADD',
         });
         emitter.emitParticle(10);
-        setTimeout(() => {
-            emitter.destroy();
-        }, 500);
+        this.scene.time.delayedCall(500, () => {
+            if (emitter.active) {
+                emitter.destroy();
+            }
+        });
     }
     AmbientParticles(x, y) {
 

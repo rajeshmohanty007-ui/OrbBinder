@@ -297,7 +297,7 @@ def sheet(rows, cols, fw):
         for i, f in enumerate(fr): im.paste(f, (i*fw, r*fw))
     return im
 
-def main(out='src/assets/sprites/enemies/sprites', prev='src/assets/sprites/enemies'):
+def main(out='public/assets/sprites/enemies/sprites', prev='public/assets/sprites/enemies'):
     os.makedirs(out, exist_ok=True)
     for v, fn in FRAMES.items():
         base = sheet(fn(), 8, 64)

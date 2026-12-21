@@ -1,0 +1,16 @@
+project_id = "OrbBinder"
+
+[functions.start-run]
+verify_jwt = false
+
+[functions.record-kill]
+verify_jwt = false
+
+[functions.end-run]
+verify_jwt = false
+
+[functions.leaderboard]
+verify_jwt = false
+
+[functions.feedback]
+verify_jwt = false

@@ -53,7 +53,7 @@ export default class GameScene extends Phaser.Scene {
         beamS.play(anims.startInit);
         this.beamContainer.add(beamS);
 
-        await delay(700);
+        await delay(this, 700);
         if (!this.beamContainer || !this.beamContainer.scene || !beamS.active || !this.sys?.isActive()) return;
 
         if (this.hero?.active) {
@@ -339,7 +339,7 @@ export default class GameScene extends Phaser.Scene {
                 return;
             }
             uiScene.beamUI.disable();
-            await delay(500);
+            await delay(this, 500);
             if (!this.sys?.isActive() || !this.enemySprite?.active || gameState.player.health <= 0 || uiScene.isGameEnding) {
                 return;
             }

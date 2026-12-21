@@ -45,7 +45,7 @@ export default class EnemyReact {
                     }
                 }
                 gameState.emit('enemy-updated', gameState.enemy);
-                await delay(400);
+                await delay(this.scene, 400);
                 if (!enemy.active || !this.scene?.sys?.isActive() || gameState.player.health <= 0 || uiScene?.isGameEnding) {
                     return;
                 }
@@ -64,7 +64,7 @@ export default class EnemyReact {
                     }
                     this.scene.variantFx?.startStrikerTelegraph(enemy);
                 }
-                await delay(700);
+                await delay(this.scene, 700);
                 if (enemy.active) {
                     enemy.clearTint();
                 }
@@ -96,7 +96,7 @@ export default class EnemyReact {
                     if (mv.shake && getSetting("screenShake")) {
                         this.scene.cameras?.main?.shake(120, mv.shake);
                     }
-                    await delay(frameMs);
+                    await delay(this.scene, frameMs);
                     if (!enemy.active || !this.scene?.sys?.isActive() || gameState.player.health <= 0) {
                         return;
                     }
@@ -128,7 +128,7 @@ export default class EnemyReact {
                     for (const frameIdx of launchList) {
                         const waitMs = Math.max(0, frameIdx * frameMs - elapsedMs);
                         if (waitMs > 0) {
-                            await delay(waitMs);
+                            await delay(this.scene, waitMs);
                         }
                         elapsedMs = Math.max(elapsedMs, frameIdx * frameMs);
                         if (!enemy.active || !this.scene?.sys?.isActive()) {
@@ -153,7 +153,7 @@ export default class EnemyReact {
                 for (let h = 0; h < hitCount; h++) {
                     enemy.anims.timeScale = 1;
                     enemy.play(vis.attackAnim);
-                    await delay(h === 0 ? 500 : 200);
+                    await delay(this.scene, h === 0 ? 500 : 200);
 
                     if (!enemy.active || !this.scene?.sys?.isActive()) {
                         return;

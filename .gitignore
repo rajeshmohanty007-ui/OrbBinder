@@ -2,6 +2,7 @@ node_modules
 .venv
 dist
 .vscode
+.env.local
 
 Dev.md
 Mechanism.md

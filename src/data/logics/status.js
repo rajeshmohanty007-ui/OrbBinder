@@ -48,7 +48,25 @@ const ImmediateEffects = {
     heal: async (state, effect, feed) => {
         await feed.AddHealing("Heal + " + effect.value);
         const maxHP = state.maxHP ?? balance.playerMaxHealth;
+        const hpBefore = state.health;
         state.health = Math.min(maxHP, state.health + effect.value);
+        const healed = state.health - hpBefore;
+        if (healed >= 1 && balance.healWard) {
+            const isLowHp = hpBefore < maxHP * (balance.healWard.lowHpPct ?? 0.4);
+            const wardMult = isLowHp
+                ? (balance.healWard.lowHpDamageTakenMult ?? 0.55)
+                : (balance.healWard.damageTakenMult ?? 0.7);
+            if (!Array.isArray(state.status)) state.status = [];
+            const existing = state.status.find(e => e.type === "ward");
+            if (existing) {
+                existing.value = wardMult;
+            } else {
+                state.status.push({ type: "ward", value: wardMult, for: "hero" });
+            }
+            if (feed?.AddHealing) {
+                await feed.AddHealing(`WARD x${wardMult}`);
+            }
+        }
     },
     spGain: async (state, effect, feed) => {
         await feed.AddHealing("SP + " + effect.value);
@@ -94,19 +112,31 @@ export async function updateStatus(strikerStatus, enemyStatus, beam, options = {
     const particle1 = beam?.particle ? db.particle[beam.particle] : null;
     const filter = typeof options.filter === "function" ? options.filter : null;
 
-    const applyList = (effects) => {
-        effects?.forEach(effect => {
-            if (filter && !filter(effect)) return;
-            if (effect.for === "hero") {
-                addOrRefresh(strikerStatus, effect, options);
-            } else {
-                addOrRefresh(enemyStatus, effect, options);
-            }
-        });
-    };
+    // Only one heal per beam (keep the largest value across core and particle)
+    const combined = [
+        ...(core1?.effect || []),
+        ...(particle1?.effect || [])
+    ].filter(effect => !filter || filter(effect));
 
-    applyList(core1?.effect);
-    applyList(particle1?.effect);
+    let bestHeroHeal = null;
+    for (const effect of combined) {
+        if (effect.for === "hero" && effect.type === "heal") {
+            if (!bestHeroHeal || (effect.value ?? 0) > (bestHeroHeal.value ?? 0)) {
+                bestHeroHeal = effect;
+            }
+        }
+    }
+
+    combined.forEach(effect => {
+        if (effect.for === "hero" && effect.type === "heal" && effect !== bestHeroHeal) {
+            return;
+        }
+        if (effect.for === "hero") {
+            addOrRefresh(strikerStatus, effect, options);
+        } else {
+            addOrRefresh(enemyStatus, effect, options);
+        }
+    });
 }
 
 async function runEffectsMap(statusOwner, effectsMap, feed) {

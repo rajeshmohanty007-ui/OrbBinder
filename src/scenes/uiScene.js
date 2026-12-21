@@ -336,6 +336,34 @@ export default class uiScene extends Phaser.Scene {
             }
         }
 
+        if (this.dormantBadge) {
+            const cur = gameState.dormantElement;
+            const nxt = gameState.nextDormantElement;
+            if (cur) {
+                const curIcon = ELEMENT_COLORS[cur]?.icon;
+                if (curIcon && this.textures.exists(curIcon)) {
+                    this.dormantCurIcon.setTexture(curIcon).setDisplaySize(14, 14).setTint(0x777777).setAlpha(0.75).setVisible(true);
+                } else {
+                    this.dormantCurIcon.setVisible(false);
+                }
+                if (nxt) {
+                    const nxtIcon = ELEMENT_COLORS[nxt]?.icon;
+                    if (nxtIcon && this.textures.exists(nxtIcon)) {
+                        this.dormantNextIcon.setTexture(nxtIcon).setDisplaySize(12, 12).setTint(0x666666).setAlpha(0.6).setVisible(true);
+                    } else {
+                        this.dormantNextIcon.setVisible(false);
+                    }
+                    this.dormantNextLabel.setVisible(true);
+                } else {
+                    this.dormantNextIcon.setVisible(false);
+                    this.dormantNextLabel.setVisible(false);
+                }
+                this.dormantBadge.setVisible(true);
+            } else {
+                this.dormantBadge.setVisible(false);
+            }
+        }
+
         if (this.chargedBadge) {
             this.chargedBadge.setVisible(Boolean(gameState.player.charged));
         }
@@ -426,6 +454,7 @@ export default class uiScene extends Phaser.Scene {
             this.centerBar.setPosition(L.centerX, L.centerY);
         }
         this.specialBanner?.setPosition(L.centerX, L.centerY + L.centerH * 0.5 + 4);
+        this.dormantBadge?.setPosition(L.centerX, L.centerY + L.centerH * 0.5 + 32);
         this.heroFeed?.container?.setPosition(Math.round(L.W * 0.12), Math.round(L.H * 0.36));
         this.enemyFeed?.container?.setPosition(Math.round(L.W * 0.78), Math.round(L.H * 0.36));
 
@@ -482,6 +511,38 @@ export default class uiScene extends Phaser.Scene {
             padding: { x: 8, y: 2 }
         }).setOrigin(0.5, 0).setDepth(3);
         this.specialBanner.setVisible(false);
+
+        // Shop Tide Dormant Element Indicator (not in first roll; rerolls include all elements)
+        this.dormantBadge = this.add.container(L.centerX, L.centerY + L.centerH * 0.5 + 32).setDepth(3);
+        const dormantBg = this.add.graphics();
+        dormantBg.fillStyle(0x141a2b, 0.9);
+        dormantBg.fillRoundedRect(-86, -10, 172, 20, 4);
+        dormantBg.lineStyle(1, hexToInt(colors.panelEdge), 0.55);
+        dormantBg.strokeRoundedRect(-86, -10, 172, 20, 4);
+        this.dormantCurIcon = this.add.image(-72, 0, 'icon_fire').setOrigin(0.5).setDisplaySize(14, 14).setTint(0x777777).setAlpha(0.75);
+        const dormantText = makeText(this, -62, 0, 'NOT IN 1ST', "clean", {
+            fontSize: "10px",
+            fontStyle: "bold",
+            color: colors.muted
+        }).setOrigin(0, 0.5);
+        this.dormantNextLabel = makeText(this, 16, 0, 'NEXT:', "clean", {
+            fontSize: "9px",
+            fontStyle: "bold",
+            color: colors.muted
+        }).setOrigin(0, 0.5);
+        this.dormantNextIcon = this.add.image(56, 0, 'icon_fire').setOrigin(0.5).setDisplaySize(12, 12).setTint(0x666666).setAlpha(0.6);
+        const dormantTooltip = makeText(this, 0, 14, 'Excluded from first roll (rerolls can draw all elements)', "clean", {
+            fontSize: "11px",
+            color: colors.text,
+            backgroundColor: '#141a2bee',
+            padding: { x: 8, y: 4 }
+        }).setOrigin(0.5, 0);
+        dormantTooltip.setVisible(false);
+        const dormantHit = this.add.zone(0, 0, 172, 24).setInteractive({ useHandCursor: true });
+        dormantHit.on('pointerover', () => dormantTooltip.setVisible(true));
+        dormantHit.on('pointerout', () => dormantTooltip.setVisible(false));
+        this.dormantBadge.add([dormantBg, this.dormantCurIcon, dormantText, this.dormantNextLabel, this.dormantNextIcon, dormantHit, dormantTooltip]);
+        this.dormantBadge.setVisible(false);
 
         this.chargedBadge = makeText(this, pBarX, L.pFrameY + L.pFrameH + 26, `CHARGED x${balance.charge.damageMult}`, "clean", {
             fontSize: "11px",
@@ -669,16 +730,19 @@ export default class uiScene extends Phaser.Scene {
             gameState.rerollsUsed = 0;
 
             if (gameState.turnInLevel > 1) {
+                const tier = gameState.enemy?.tier || "fodder";
+                const income = balance.coinsPerTurnByTier?.[tier] ?? balance.coinsPerTurnByTier?.fodder ?? 8;
                 const cap = gameState.player.charged
                     ? balance.charge.coinCapWhileCharged
                     : balance.coinCap;
-                this.coinCount = Math.min(cap, this.coinCount + balance.coinsPerTurn);
+                this.coinCount = Math.min(cap, this.coinCount + income);
                 this.coinText.setText(String(this.coinCount));
                 this.beamUI?.updateSelectionStates?.();
                 this.beamUI?.shop?.refreshAffordability?.();
             }
 
             gameState.specialTurn = rollSpecialTurn(gameState.turnInFight);
+            gameState.advanceDormantElement();
             this.refreshCombatHUD();
         };
 

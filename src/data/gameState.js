@@ -25,6 +25,14 @@ export function getBeatenElement(element) {
     return null;
 }
 
+export function rollDormantElement(excludeElement = null, rng = Math.random) {
+    const all = Object.keys(balance.elementMatrix || {});
+    if (all.length === 0) return null;
+    const pool = excludeElement ? all.filter(el => el !== excludeElement) : all;
+    const src = pool.length > 0 ? pool : all;
+    return src[Math.floor(rng() * src.length)];
+}
+
 export function buildEnemyState(enemyData = {}) {
     const variant = enemyData.variant || "grunt";
     const variantConfig = balance.variants?.[variant] ?? balance.variants?.grunt ?? {};
@@ -78,6 +86,8 @@ class GameStateManager extends Phaser.Events.EventEmitter {
         this.specialTurn = null;
         this.rerollsUsed = 0;
         this.nextEnemyElement = null;
+        this.dormantElement = null;
+        this.nextDormantElement = null;
         this.legacy = { fire: 0, water: 0, wind: 0, earth: 0 };
         this.player = {
             maxHP: balance.playerMaxHealth,
@@ -106,11 +116,31 @@ class GameStateManager extends Phaser.Events.EventEmitter {
         this.emit('enemy-updated', this.enemy);
     }
 
+    advanceDormantElement(rng = Math.random) {
+        if (!this.nextDormantElement) {
+            this.dormantElement = rollDormantElement(this.dormantElement, rng);
+        } else {
+            this.dormantElement = this.nextDormantElement;
+        }
+        this.nextDormantElement = rollDormantElement(this.dormantElement, rng);
+        this.emit('dormant-updated', {
+            current: this.dormantElement,
+            next: this.nextDormantElement
+        });
+        return this.dormantElement;
+    }
+
     updateLegacy(coreElement) {
         if (!coreElement || !Object.prototype.hasOwnProperty.call(this.legacy, coreElement)) return;
         const prevTier = getLegacyTier(this.legacy[coreElement]);
         this.legacy[coreElement] += 1;
         const nextTier = getLegacyTier(this.legacy[coreElement]);
+
+        for (const el of Object.keys(this.legacy)) {
+            if (el !== coreElement) {
+                this.legacy[el] = Math.max(0, this.legacy[el] - 1);
+            }
+        }
 
         const beaten = getBeatenElement(coreElement);
         if (beaten && Object.prototype.hasOwnProperty.call(this.legacy, beaten)) {

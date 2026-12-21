@@ -1,0 +1,244 @@
+{
+  "_readme": "Frame numbers are ABSOLUTE spritesheet indices. Enemy sheets: 64x64 frames, 8 columns (512x256). FX sheets: 32x32 frames, 5 columns. launchFrames are RELATIVE to the attack anim start (0-based). Sprites face LEFT. Texture keys = '<variant>_<element>' and '<variant>Fx_<element>'.",
+  "elements": [
+    "fire",
+    "water",
+    "wind",
+    "earth"
+  ],
+  "variants": {
+    "tank": {
+      "name": "Boulderback",
+      "scale": 1.15,
+      "idle": {
+        "start": 0,
+        "end": 3,
+        "fps": 4
+      },
+      "fallbackMove": "strike",
+      "moves": {
+        "strike": {
+          "label": "Shell Bash",
+          "start": 8,
+          "end": 15,
+          "fps": 10,
+          "delivery": "lunge",
+          "lungePx": 36,
+          "impactFrame": 3,
+          "fx": null,
+          "shake": 0.004
+        },
+        "heavy": {
+          "label": "Quake Slam",
+          "start": 16,
+          "end": 23,
+          "fps": 9,
+          "delivery": "ground",
+          "launchFrames": [
+            4
+          ],
+          "fx": {
+            "name": "shock",
+            "start": 0,
+            "end": 4
+          },
+          "flightMs": 900,
+          "shake": 0.008
+        },
+        "barrage": {
+          "label": "Shard Volley",
+          "start": 24,
+          "end": 31,
+          "fps": 10,
+          "delivery": "arc",
+          "launchFrames": [
+            3,
+            5
+          ],
+          "fx": {
+            "name": "shard",
+            "start": 5,
+            "end": 9
+          },
+          "flightMs": 900
+        }
+      }
+    },
+    "striker": {
+      "name": "Razormantis",
+      "scale": 1.0,
+      "idle": {
+        "start": 0,
+        "end": 3,
+        "fps": 5
+      },
+      "fallbackMove": "strike",
+      "moves": {
+        "strike": {
+          "label": "Scythe Slash",
+          "start": 8,
+          "end": 14,
+          "fps": 12,
+          "delivery": "straight",
+          "launchFrames": [
+            3
+          ],
+          "fx": {
+            "name": "slash",
+            "start": 0,
+            "end": 4
+          },
+          "flightMs": 700
+        },
+        "heavy": {
+          "label": "Cross Cleave",
+          "start": 16,
+          "end": 23,
+          "fps": 10,
+          "delivery": "straight",
+          "launchFrames": [
+            5
+          ],
+          "fx": {
+            "name": "cleave",
+            "start": 5,
+            "end": 9
+          },
+          "flightMs": 900,
+          "shake": 0.006
+        },
+        "pierce": {
+          "label": "Needle Thrust",
+          "start": 24,
+          "end": 30,
+          "fps": 12,
+          "delivery": "straight",
+          "launchFrames": [
+            3
+          ],
+          "fx": {
+            "name": "needle",
+            "start": 10,
+            "end": 14
+          },
+          "flightMs": 450
+        }
+      }
+    },
+    "resistant": {
+      "name": "Prismling",
+      "scale": 1.0,
+      "idle": {
+        "start": 0,
+        "end": 3,
+        "fps": 4
+      },
+      "fallbackMove": "strike",
+      "moves": {
+        "strike": {
+          "label": "Prism Bolt",
+          "start": 8,
+          "end": 14,
+          "fps": 9,
+          "delivery": "arc",
+          "launchFrames": [
+            4
+          ],
+          "fx": {
+            "name": "bolt",
+            "start": 0,
+            "end": 4
+          },
+          "flightMs": 1100
+        },
+        "hex": {
+          "label": "Curse Rune",
+          "start": 16,
+          "end": 23,
+          "fps": 9,
+          "delivery": "arc",
+          "launchFrames": [
+            5
+          ],
+          "fx": {
+            "name": "rune",
+            "start": 5,
+            "end": 9
+          },
+          "flightMs": 1300
+        },
+        "barrage": {
+          "label": "Twin Shards",
+          "start": 24,
+          "end": 31,
+          "fps": 10,
+          "delivery": "arc",
+          "launchFrames": [
+            3,
+            5
+          ],
+          "fx": {
+            "name": "crystal",
+            "start": 10,
+            "end": 14
+          },
+          "flightMs": 900
+        }
+      }
+    },
+    "leech": {
+      "name": "Bloodmaw",
+      "scale": 1.0,
+      "idle": {
+        "start": 0,
+        "end": 3,
+        "fps": 4
+      },
+      "fallbackMove": "strike",
+      "moves": {
+        "strike": {
+          "label": "Bite Lunge",
+          "start": 8,
+          "end": 15,
+          "fps": 10,
+          "delivery": "lunge",
+          "lungePx": 40,
+          "impactFrame": 3,
+          "fx": null
+        },
+        "hex": {
+          "label": "Siphon Mist",
+          "start": 16,
+          "end": 23,
+          "fps": 9,
+          "delivery": "arc",
+          "launchFrames": [
+            4
+          ],
+          "fx": {
+            "name": "mist",
+            "start": 0,
+            "end": 4
+          },
+          "flightMs": 1300
+        },
+        "pierce": {
+          "label": "Fang Dart",
+          "start": 24,
+          "end": 31,
+          "fps": 10,
+          "delivery": "straight",
+          "launchFrames": [
+            3
+          ],
+          "fx": {
+            "name": "fang",
+            "start": 5,
+            "end": 9
+          },
+          "flightMs": 500
+        }
+      }
+    }
+  }
+}

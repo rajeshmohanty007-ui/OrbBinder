@@ -2,7 +2,7 @@
     {
         "name": "Fodder",
         "tier": "fodder",
-        "variant": "grunt",
+        "variant": "resistant",
         "health": 78,
         "shield": 39,
         "element": "fire",
@@ -16,7 +16,7 @@
     {
         "name": "Soldier",
         "tier": "soldier",
-        "variant": "grunt",
+        "variant": "tank",
         "health": 123,
         "shield": 67,
         "element": "earth",
@@ -31,7 +31,7 @@
     {
         "name": "Soldier",
         "tier": "soldier",
-        "variant": "grunt",
+        "variant": "leech",
         "health": 123,
         "shield": 67,
         "element": "wind",
@@ -40,13 +40,13 @@
         "reward": 6,
         "moves": [
             "strike",
-            "barrage"
+            "hex"
         ]
     },
     {
         "name": "Elite",
         "tier": "elite",
-        "variant": "grunt",
+        "variant": "striker",
         "health": 190,
         "shield": 112,
         "element": "water",
@@ -56,14 +56,14 @@
         "moves": [
             "strike",
             "pierce",
-            "hex",
+            "heavy",
             "guard"
         ]
     },
     {
         "name": "Elite",
         "tier": "elite",
-        "variant": "grunt",
+        "variant": "resistant",
         "health": 190,
         "shield": 112,
         "element": "fire",
@@ -72,8 +72,8 @@
         "reward": 9,
         "moves": [
             "strike",
-            "pierce",
             "hex",
+            "barrage",
             "guard"
         ]
     }

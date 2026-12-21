@@ -11,6 +11,7 @@ import db from "../data/db.json";
 import { gameState } from "../data/gameState";
 import { validateLevelElements } from "../data/levelLoader";
 import { ENEMY_ELEMENTS, getEnemyVisual } from "../utils/enemyVisual";
+import enemyAnims from "../data/enemyAnims.json";
 import VariantFx from "../vfx/variantFx";
 import level1 from "../data/levels/level1.json";
 
@@ -161,6 +162,56 @@ export default class GameScene extends Phaser.Scene {
                     repeat: -1
                 });
             }
+        });
+
+        Object.entries(enemyAnims.variants).forEach(([variant, vCfg]) => {
+            enemyAnims.elements.forEach((el) => {
+                const sheetKey = `${variant}_${el}`;
+                const fxSheetKey = `${variant}Fx_${el}`;
+
+                const idleKey = `${variant}-${el}-idle`;
+                if (!this.anims.exists(idleKey)) {
+                    this.anims.create({
+                        key: idleKey,
+                        frames: this.anims.generateFrameNumbers(sheetKey, {
+                            start: vCfg.idle.start,
+                            end: vCfg.idle.end
+                        }),
+                        frameRate: vCfg.idle.fps,
+                        repeat: -1
+                    });
+                }
+
+                Object.entries(vCfg.moves).forEach(([moveName, moveCfg]) => {
+                    const moveKey = `${variant}-${el}-${moveName}`;
+                    if (!this.anims.exists(moveKey)) {
+                        this.anims.create({
+                            key: moveKey,
+                            frames: this.anims.generateFrameNumbers(sheetKey, {
+                                start: moveCfg.start,
+                                end: moveCfg.end
+                            }),
+                            frameRate: moveCfg.fps,
+                            repeat: 0
+                        });
+                    }
+
+                    if (moveCfg.fx) {
+                        const fxKey = `${variant}Fx-${el}-${moveCfg.fx.name}`;
+                        if (!this.anims.exists(fxKey)) {
+                            this.anims.create({
+                                key: fxKey,
+                                frames: this.anims.generateFrameNumbers(fxSheetKey, {
+                                    start: moveCfg.fx.start,
+                                    end: moveCfg.fx.end
+                                }),
+                                frameRate: 12,
+                                repeat: -1
+                            });
+                        }
+                    }
+                });
+            });
         });
         if (!this.anims.exists('fire_particle')) {
             this.anims.create({
@@ -394,7 +445,7 @@ export default class GameScene extends Phaser.Scene {
     }
     spawnEnemySprite(x) {
         const vis = getEnemyVisual(gameState.enemy);
-        const y = 248 - 32 * vis.scale;
+        const y = 248 - 32 * vis.scale + (vis.yOffset ?? 0);
         this.enemySprite = this.physics.add.sprite(x, y, vis.texture);
         this.enemySprite.setScale(vis.scale);
         this.enemySprite.setDepth(3);

@@ -13,10 +13,12 @@ export default class StatusSystem {
         "attack_up": 2,
         "weaken": 3,
         "break_shield": 10,
-        "spGain": 8
+        "spGain": 8,
+        "ward": 8
     }
     tintHelper = {
-        "weaken": 0x66ccff
+        "weaken": 0x66ccff,
+        "ward": 0x66ffaa
     }
     updateStatus(entity, container, alignRight = false) {
         container.removeAll(true);

@@ -19,6 +19,9 @@ export default class EnemyReact {
         this.isAttacking = true;
 
         let projectile = null;
+        const activeProjectiles = [];
+        let lungeEnemy = null;
+        let lungeOrigX = null;
         try {
             const vis = enemy.visual || getEnemyVisual(gameState.enemy);
             const hasMoves = Boolean(gameState.enemy?.moves?.length);
@@ -67,6 +70,79 @@ export default class EnemyReact {
                 }
                 if (!enemy.active || !this.scene?.sys?.isActive() || gameState.player.health <= 0) {
                     return;
+                }
+            } else if (vis.getMoveVisual) {
+                const mv = vis.getMoveVisual(nextMove);
+                const frameMs = 1000 / (mv.fps || 10);
+                enemy.anims.timeScale = 1;
+                enemy.play(mv.anim);
+
+                if (mv.delivery === "lunge") {
+                    lungeEnemy = enemy;
+                    lungeOrigX = enemy.x;
+                    const forwardMs = Math.max(80, (mv.impactFrame ?? 3) * frameMs);
+                    const targetX = lungeOrigX - (mv.lungePx ?? 36);
+
+                    await this._tween({
+                        targets: enemy,
+                        x: targetX,
+                        ease: 'Power2',
+                        duration: forwardMs
+                    });
+                    if (!enemy.active || !this.scene?.sys?.isActive() || gameState.player.health <= 0) {
+                        return;
+                    }
+
+                    if (mv.shake && getSetting("screenShake")) {
+                        this.scene.cameras?.main?.shake(120, mv.shake);
+                    }
+                    await delay(frameMs);
+                    if (!enemy.active || !this.scene?.sys?.isActive() || gameState.player.health <= 0) {
+                        return;
+                    }
+
+                    await this._tween({
+                        targets: enemy,
+                        x: lungeOrigX,
+                        ease: 'Power2',
+                        duration: forwardMs
+                    });
+                    if (!enemy.active || !this.scene?.sys?.isActive() || gameState.player.health <= 0) {
+                        return;
+                    }
+                } else {
+                    const rawFrames = Array.isArray(mv.launchFrames) && mv.launchFrames.length > 0
+                        ? mv.launchFrames
+                        : [0];
+                    const hitCount = nextMove === "barrage"
+                        ? (balance.enemyMoves?.barrage?.hits?.length ?? rawFrames.length)
+                        : rawFrames.length;
+                    const launchList = [];
+                    for (let i = 0; i < hitCount; i++) {
+                        launchList.push(rawFrames[i] ?? rawFrames[rawFrames.length - 1]);
+                    }
+                    launchList.sort((a, b) => a - b);
+
+                    const flightPromises = [];
+                    let elapsedMs = 0;
+                    for (const frameIdx of launchList) {
+                        const waitMs = Math.max(0, frameIdx * frameMs - elapsedMs);
+                        if (waitMs > 0) {
+                            await delay(waitMs);
+                        }
+                        elapsedMs = Math.max(elapsedMs, frameIdx * frameMs);
+                        if (!enemy.active || !this.scene?.sys?.isActive()) {
+                            return;
+                        }
+                        flightPromises.push(
+                            this._fireVariantProjectile(enemy, vis, mv, activeProjectiles)
+                        );
+                    }
+
+                    await Promise.all(flightPromises);
+                    if (!enemy.active || !this.scene?.sys?.isActive() || gameState.player.health <= 0) {
+                        return;
+                    }
                 }
             } else {
                 const hitCount = nextMove === "barrage"
@@ -177,6 +253,9 @@ export default class EnemyReact {
             }
 
             if (uiScene?.sys?.isActive() && uiScene.heroFeed) {
+                if (result.wardTriggered) {
+                    uiScene.heroFeed.AddHealing("WARD!");
+                }
                 if (result.move === "pierce") {
                     uiScene.heroFeed.AddDamage("PIERCE!");
                 }
@@ -234,7 +313,93 @@ export default class EnemyReact {
             if (projectile && projectile.active) {
                 projectile.destroy();
             }
+            for (const proj of activeProjectiles) {
+                if (proj && proj.active) {
+                    proj.destroy();
+                }
+            }
+            if (lungeEnemy && lungeOrigX !== null) {
+                lungeEnemy.x = lungeOrigX;
+            }
             this.isAttacking = false;
         }
+    }
+
+    _tween(config) {
+        return new Promise((resolve) => {
+            if (!this.scene?.tweens) {
+                resolve();
+                return;
+            }
+            this.scene.tweens.add({
+                ...config,
+                onComplete: () => resolve(),
+                onStop: () => resolve()
+            });
+        });
+    }
+
+    _fireVariantProjectile(enemy, vis, mv, activeProjectiles) {
+        let start;
+        let end;
+        if (mv.delivery === "ground") {
+            const groundY = (enemy.getBottomCenter
+                ? enemy.getBottomCenter().y
+                : enemy.y + 32 * vis.scale) - 12;
+            start = { x: enemy.x - 32 * vis.scale * 0.5, y: groundY };
+            end = { x: this.scene.hero.x, y: groundY };
+        } else if (mv.delivery === "straight") {
+            const heroY = this.scene.hero.y;
+            start = { x: enemy.x - 32 * vis.scale * 0.5, y: heroY };
+            end = { x: this.scene.hero.x, y: heroY };
+        } else {
+            start = { x: enemy.x - 32, y: enemy.y - 32 };
+            end = { x: this.scene.hero.x, y: this.scene.hero.y };
+        }
+
+        const proj = this.scene.add.sprite(start.x, start.y, mv.fxTexture);
+        proj.play(mv.fxAnim);
+        proj.setDepth(3);
+        activeProjectiles.push(proj);
+
+        const isArc = mv.delivery === "arc";
+        return new Promise((resolve) => {
+            this.scene.tweens.add({
+                targets: { progress: 0 },
+                progress: 1,
+                ease: isArc ? 'Power2' : 'Linear',
+                duration: mv.flightMs ?? 900,
+                onUpdate: (tween, target) => {
+                    if (proj && proj.active) {
+                        if (isArc) {
+                            const pos = projectileMotion(start, end, target.progress);
+                            proj.setPosition(pos.x, pos.y);
+                        } else {
+                            const x = start.x + (end.x - start.x) * target.progress;
+                            const y = start.y + (end.y - start.y) * target.progress;
+                            proj.setPosition(x, y);
+                        }
+                    }
+                },
+                onComplete: () => {
+                    if (proj && proj.active) {
+                        proj.destroy();
+                    }
+                    if (mv.shake && getSetting("screenShake")
+                        && this.scene?.sys?.isActive()
+                        && enemy.active
+                        && gameState.player.health > 0) {
+                        this.scene.cameras?.main?.shake(120, mv.shake);
+                    }
+                    resolve();
+                },
+                onStop: () => {
+                    if (proj && proj.active) {
+                        proj.destroy();
+                    }
+                    resolve();
+                }
+            });
+        });
     }
 }

@@ -41,15 +41,22 @@ export function getLegacyMultiplier(n = 0) {
 
 /**
  * Compute effective legacy multiplier for a beam of coreElement against enemyElement.
- * Divides if the enemy's element beats the beam's element; otherwise multiplies.
+ * Divides if the enemy's element beats the beam's element (full strength).
+ * When it is a bonus against elite or boss tiers, dampens the bonus above 1.0.
  */
-export function getBeamLegacyMultiplier(coreElement, enemyElement, legacy = {}) {
+export function getBeamLegacyMultiplier(coreElement, enemyElement, legacy = {}, enemyTier = null) {
     if (!coreElement) return 1;
     const n = legacy[coreElement] ?? 0;
     const raw = getLegacyMultiplier(n);
     if (raw === 1) return 1;
     const enemyBeatsBeam = getElementMultiplier(enemyElement, coreElement) === 1.5;
-    return enemyBeatsBeam ? (1 / raw) : raw;
+    if (enemyBeatsBeam) {
+        return 1 / raw;
+    }
+    const dampen = (enemyTier === "elite" || enemyTier === "boss")
+        ? (balance.legacy?.eliteBossDampen ?? 1)
+        : 1;
+    return 1 + (raw - 1) * dampen;
 }
 
 /**
@@ -162,7 +169,7 @@ export function calculateBeamDamage({
     mult *= resistMult;
 
     const legacyN = legacy[coreData.element] ?? 0;
-    const legacyMult = getBeamLegacyMultiplier(coreData.element, enemy.element, legacy);
+    const legacyMult = getBeamLegacyMultiplier(coreData.element, enemy.element, legacy, enemy.tier);
     mult *= legacyMult;
 
     let specialMult = 1;
@@ -219,7 +226,8 @@ export function calculateEnemyAttack({
     playerMaxShield = balance.playerMaxShield,
     phaseMult = 1,
     chargeTurn = false,
-    stanceCounter = 0
+    stanceCounter = 0,
+    wardMult = 1
 }) {
     const enrage = 1 + balance.enragePerTurn * Math.max(0, turnInFight - balance.enrageStartTurn);
     let dmg = attack * enrage * phaseMult;
@@ -230,13 +238,21 @@ export function calculateEnemyAttack({
         dmg *= (1 - attackDownEffect.value / 100);
     }
 
+    let takenMult = 1;
     if (chargeTurn) {
-        dmg *= balance.charge.damageTakenMult;
+        takenMult *= balance.charge.damageTakenMult;
     }
-
     if (stanceCounter > 0) {
-        dmg *= balance.lastStance.damageTakenMult;
+        takenMult *= balance.lastStance.damageTakenMult;
     }
+    if (wardMult < 1) {
+        takenMult *= wardMult;
+    }
+    const minFloor = balance.healWard?.floor ?? 0.35;
+    if (takenMult < minFloor) {
+        takenMult = minFloor;
+    }
+    dmg *= takenMult;
 
     dmg = Math.round(dmg);
     const absorbFraction = getDynamicAbsorbFraction(playerShield, playerMaxShield);
@@ -290,6 +306,9 @@ function finalizeEnemyTurnStatuses({ player, enemy, triggeredLastStance, applied
         player.stanceCounter -= 1;
     }
     player.chargeTurn = false;
+    if (Array.isArray(player.status)) {
+        player.status = player.status.filter(e => e.type !== "ward");
+    }
 
     return { playerDotTicks, triggeredLastStance };
 }
@@ -302,7 +321,10 @@ function executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks }) {
 
     const hadChargeTurn = Boolean(player.chargeTurn);
     const hadStance = (player.stanceCounter ?? 0) > 0;
+    const wardEntry = player.status?.find(e => e.type === "ward");
+    const wardMult = wardEntry?.value ?? 1;
     const hitList = Array.isArray(moveCfg.hits) ? moveCfg.hits : [];
+    const wardTriggered = Boolean(wardEntry && hitList.length > 0);
 
     let attacking = hitList.length > 0;
     let heavyWeak = "none";
@@ -343,7 +365,8 @@ function executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks }) {
                 playerMaxShield: player.maxShield ?? balance.playerMaxShield,
                 phaseMult: hitEntry * moveMult,
                 chargeTurn: hadChargeTurn,
-                stanceCounter: player.stanceCounter ?? 0
+                stanceCounter: player.stanceCounter ?? 0,
+                wardMult
             });
             enrage = atkResult.enrage;
             attackDown = atkResult.attackDown;
@@ -419,6 +442,8 @@ function executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks }) {
         guardShieldGain,
         chargeTurn: hadChargeTurn,
         stance: hadStance,
+        wardTriggered,
+        wardMult,
         triggeredLastStance: endStatuses.triggeredLastStance,
         leechHeal,
         regen,
@@ -520,6 +545,8 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
 
     const hadChargeTurn = Boolean(player.chargeTurn);
     const hadStance = (player.stanceCounter ?? 0) > 0;
+    const wardEntry = player.status?.find(e => e.type === "ward");
+    const wardMult = wardEntry?.value ?? 1;
 
     let enrage = 1;
     let attackDown = false;
@@ -531,6 +558,7 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
     let leechHeal = 0;
     let appliedPlayerStatus = null;
     let appliedWeakenThisTurn = false;
+    const wardTriggered = Boolean(wardEntry && attacking);
 
     if (attacking) {
         const atkResult = calculateEnemyAttack({
@@ -541,7 +569,8 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
             playerMaxShield: player.maxShield ?? balance.playerMaxShield,
             phaseMult,
             chargeTurn: hadChargeTurn,
-            stanceCounter: player.stanceCounter ?? 0
+            stanceCounter: player.stanceCounter ?? 0,
+            wardMult
         });
         enrage = atkResult.enrage;
         attackDown = atkResult.attackDown;
@@ -597,6 +626,8 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
         guardShieldGain: 0,
         chargeTurn: hadChargeTurn,
         stance: hadStance,
+        wardTriggered,
+        wardMult,
         triggeredLastStance: endStatuses.triggeredLastStance,
         leechHeal,
         regen,

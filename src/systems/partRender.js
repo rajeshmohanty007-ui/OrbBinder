@@ -18,8 +18,13 @@ export function rollCoreNames(
     coreDb,
     minDistinct = balance.minDistinctCoreElementsInShop,
     specialTurn = null,
-    isFirstDraw = false
+    isFirstDraw = false,
+    dormantElement = null
 ) {
+    const activeCores = dormantElement
+        ? cores.filter(name => coreDb[name]?.element !== dormantElement)
+        : cores;
+
     const groupByElement = (pool) => {
         const groups = {};
         for (const name of pool) {
@@ -32,7 +37,7 @@ export function rollCoreNames(
     };
 
     if (isFirstDraw && specialTurn?.type === "surge") {
-        const nonECores = cores.filter(name => coreDb[name]?.element !== specialTurn.element);
+        const nonECores = activeCores.filter(name => coreDb[name]?.element !== specialTurn.element);
         const byEl = groupByElement(nonECores);
         const picked = [];
         for (const el of shuffleArray(Object.keys(byEl))) {
@@ -53,8 +58,8 @@ export function rollCoreNames(
     }
 
     if (isFirstDraw && specialTurn?.type === "ward") {
-        const eCores = cores.filter(name => coreDb[name]?.element === specialTurn.element);
-        const nonECores = cores.filter(name => coreDb[name]?.element !== specialTurn.element);
+        const eCores = activeCores.filter(name => coreDb[name]?.element === specialTurn.element);
+        const nonECores = activeCores.filter(name => coreDb[name]?.element !== specialTurn.element);
         const picked = shuffleArray(eCores).slice(0, 3);
         const pickedSet = new Set(picked);
         for (const name of shuffleArray(nonECores)) {
@@ -67,8 +72,10 @@ export function rollCoreNames(
         return shuffleArray(picked);
     }
 
-    const byEl = groupByElement(cores);
-    const chosenElements = shuffleArray(Object.keys(byEl)).slice(0, minDistinct);
+    const byEl = groupByElement(activeCores);
+    const availableElements = Object.keys(byEl);
+    const distinctCount = Math.min(minDistinct, availableElements.length);
+    const chosenElements = shuffleArray(availableElements).slice(0, distinctCount);
     const picked = [];
     const pickedSet = new Set();
     for (const el of chosenElements) {
@@ -78,7 +85,7 @@ export function rollCoreNames(
             pickedSet.add(candidate);
         }
     }
-    for (const name of shuffleArray(cores)) {
+    for (const name of shuffleArray(activeCores)) {
         if (picked.length >= 4) break;
         if (!pickedSet.has(name)) {
             picked.push(name);
@@ -196,18 +203,23 @@ export default class PartRender {
             this.scene.data.core,
             balance.minDistinctCoreElementsInShop,
             gameState.specialTurn,
-            isFirstDraw
+            isFirstDraw,
+            isFirstDraw ? gameState.dormantElement : null
         );
         this.refreshRow('core', picked);
     }
 
-    refreshParticle(part) {
-        const picked = shuffleArray(part).slice(0, 4);
+    refreshParticle(part, isFirstDraw = false) {
+        const dormant = isFirstDraw ? gameState.dormantElement : null;
+        const pool = dormant
+            ? part.filter(name => this.scene.data.particle[name]?.element !== dormant)
+            : part;
+        const picked = shuffleArray(pool).slice(0, 4);
         this.refreshRow('particle', picked);
     }
 
     refresh(isFirstDraw = false) {
         this.refreshCore(this.scene.cores, isFirstDraw);
-        this.refreshParticle(this.scene.particles);
+        this.refreshParticle(this.scene.particles, isFirstDraw);
     }
 }

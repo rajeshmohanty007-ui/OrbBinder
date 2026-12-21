@@ -377,7 +377,7 @@ export default class BeamUI {
         this.parts = [this.coreContainer, this.particleContainer];
 
         this.partRender.refreshCore(this.cores, true);
-        this.partRender.refreshParticle(this.particles);
+        this.partRender.refreshParticle(this.particles, true);
 
         this.container.add([
             this.consolePanel,
@@ -616,10 +616,10 @@ export default class BeamUI {
         if (row === 'core') {
             this.partRender.refreshCore(this.cores, false);
         } else if (row === 'particle') {
-            this.partRender.refreshParticle(this.particles);
+            this.partRender.refreshParticle(this.particles, false);
         } else {
             this.partRender.refreshCore(this.cores, false);
-            this.partRender.refreshParticle(this.particles);
+            this.partRender.refreshParticle(this.particles, false);
         }
         this.setMenuOptionsMuted(false);
     }
@@ -649,7 +649,7 @@ export default class BeamUI {
             const count = legacy[el] ?? 0;
             const tier = getLegacyTier(count);
             if (tier <= 0) continue;
-            const mult = getBeamLegacyMultiplier(el, enemyEl, legacy);
+            const mult = getBeamLegacyMultiplier(el, enemyEl, legacy, gameState.enemy?.tier);
             const capEl = el.charAt(0).toUpperCase() + el.slice(1);
             lines.push(`${capEl} T${tier} (${count}): x${Number(mult.toFixed(2))}`);
         }
@@ -953,7 +953,19 @@ export default class BeamUI {
         if (GameScene?.enemySprite?.active) {
             GameScene.enemySprite.destroy();
         }
-        const reward = gameState.enemy?.reward ?? 0;
+        const tier = gameState.enemy?.tier || "fodder";
+        const tierRule = balance.killRewardByTier?.[tier];
+        const rawReward = gameState.enemy?.reward ?? 0;
+        let reward = 0;
+        if (typeof tierRule === "number") {
+            reward = tierRule;
+        } else if (tierRule && typeof tierRule === "object") {
+            reward = rawReward > 0
+                ? Math.max(tierRule.min ?? 1, Math.round(rawReward * (tierRule.mult ?? 1)))
+                : 0;
+        } else {
+            reward = rawReward;
+        }
         this.scene.coinCount = Math.max(
             this.scene.coinCount,
             Math.min(balance.coinCap, this.scene.coinCount + reward)

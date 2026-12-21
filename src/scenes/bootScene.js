@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { BEAM_ASSET_MAP } from "../data/beamMapping";
+import enemyAnims from "../data/enemyAnims.json";
 
 export default class BootScene extends Phaser.Scene {
     constructor() {
@@ -55,6 +56,12 @@ export default class BootScene extends Phaser.Scene {
         ['fire', 'water', 'wind', 'earth'].forEach((el) => {
             this.load.spritesheet(`creeper_${el}`, `/src/assets/sprites/enemies/sprites/creeper_${el}.png`, { frameWidth: 64, frameHeight: 64 });
             this.load.spritesheet(`poisonBall_${el}`, `/src/assets/sprites/enemies/sprites/poisonball_${el}.png`, { frameWidth: 32, frameHeight: 32 });
+        });
+        Object.keys(enemyAnims.variants).forEach((variant) => {
+            enemyAnims.elements.forEach((el) => {
+                this.load.spritesheet(`${variant}_${el}`, `/src/assets/sprites/enemies/sprites/${variant}_${el}.png`, { frameWidth: 64, frameHeight: 64 });
+                this.load.spritesheet(`${variant}Fx_${el}`, `/src/assets/sprites/enemies/sprites/${variant}Fx_${el}.png`, { frameWidth: 32, frameHeight: 32 });
+            });
         });
         this.load.image('sky', '/src/assets/tiles/sky.png');
         this.load.image('pillar', '/src/assets/sprites/pillar.png');

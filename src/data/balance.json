@@ -1,7 +1,18 @@
 {
-  "startingCoins": 24,
-  "coinsPerTurn": 12,
-  "coinCap": 40,
+  "startingCoins": 14,
+  "coinsPerTurnByTier": {
+    "fodder": 8,
+    "soldier": 8,
+    "elite": 10,
+    "boss": 12
+  },
+  "coinCap": 20,
+  "killRewardByTier": {
+    "fodder": { "mult": 0.5, "min": 1 },
+    "soldier": { "mult": 0.5, "min": 1 },
+    "elite": 6,
+    "boss": 6
+  },
   "rerollCost": 1,
   "maxRerollsPerTurn": 3,
   "turnTimerSeconds": 15,
@@ -15,9 +26,10 @@
   "statusDefaultDuration": 3,
   "minDistinctCoreElementsInShop": 3,
   "DEBUG_BALANCE": false,
-  "charge": { "damageMult": 1.5, "effectMult": 1.5, "durationBonus": 1, "damageTakenMult": 0.6, "coinCapWhileCharged": 50 },
+  "charge": { "damageMult": 1.5, "effectMult": 1.5, "durationBonus": 1, "damageTakenMult": 0.6, "coinCapWhileCharged": 30 },
   "lastStance": { "hpThresholdPct": 0.25, "durationPlayerTurns": 2, "damageMult": 1.5, "damageTakenMult": 0.5, "freeRerolls": true },
-  "legacy": { "linearRate": 0.05, "threshold": 5, "growth": 1.15 },
+  "healWard": { "damageTakenMult": 0.65, "lowHpPct": 0.45, "lowHpDamageTakenMult": 0.5, "floor": 0.35 },
+  "legacy": { "linearRate": 0.05, "threshold": 6, "growth": 1.08, "eliteBossDampen": 0.35 },
   "special": { "startTurn": 2, "surgeChance": 0.22, "wardChance": 0.12, "surgeMult": 2.0, "wardMult": 0.5 },
   "enemy": { "heavyMult": 2.0, "staggerWeakMult": 0.75, "resistMult": 0.6, "maxAbsorption": 0.85, "strikerChargeShieldPct": 0.25 },
   "enemyMoves": {

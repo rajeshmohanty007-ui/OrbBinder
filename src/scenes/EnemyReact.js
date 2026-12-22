@@ -7,6 +7,7 @@ import { executeEnemyTurnLogic, getNextMove } from "../data/logics/damageCalcula
 import { tickDotDamageSync } from "../data/logics/status";
 import { getEnemyVisual } from "../utils/enemyVisual";
 import { getSetting } from "../ui/settings.js";
+import audioManager from "../systems/audioManager.js";
 
 export default class EnemyReact {
     constructor(scene) {
@@ -82,6 +83,7 @@ export default class EnemyReact {
                     lungeOrigX = enemy.x;
                     const forwardMs = Math.max(80, (mv.impactFrame ?? 3) * frameMs);
                     const targetX = lungeOrigX - (mv.lungePx ?? 36);
+                    audioManager.playSfx(this.scene, "enemy_attack");
 
                     await this._tween({
                         targets: enemy,
@@ -165,6 +167,7 @@ export default class EnemyReact {
                     projectile = this.scene.add.sprite(start.x, start.y, vis.ballTexture);
                     projectile.play(vis.ballAnim);
                     projectile.setDepth(3);
+                    audioManager.playSfx(this.scene, "enemy_attack");
                     if (isHeavyHit) {
                         projectile.setScale(visuals.heavyBallScale);
                         projectile.setTint(Number(visuals.heavyBallTint));
@@ -213,6 +216,7 @@ export default class EnemyReact {
             }
 
             const shieldBefore = gameState.enemy?.shield ?? 0;
+            const playerShieldBefore = gameState.player?.shield ?? 0;
             const result = executeEnemyTurnLogic({
                 player: gameState.player,
                 enemy: gameState.enemy,
@@ -220,6 +224,10 @@ export default class EnemyReact {
                 skipEnemyDot: true
             });
             const shieldGain = (gameState.enemy?.shield ?? 0) - shieldBefore;
+            const playerShieldAfter = gameState.player?.shield ?? 0;
+            if (playerShieldBefore > 0 && playerShieldAfter < playerShieldBefore) {
+                audioManager.playSfx(this.scene, playerShieldAfter <= 0 ? "shield_break" : "shield_hit");
+            }
 
             if (!gameState.enemy?.charging) {
                 this.scene.variantFx?.stopStrikerTelegraph();
@@ -361,6 +369,7 @@ export default class EnemyReact {
         proj.play(mv.fxAnim);
         proj.setDepth(3);
         activeProjectiles.push(proj);
+        audioManager.playSfx(this.scene, "enemy_attack");
 
         const isArc = mv.delivery === "arc";
         return new Promise((resolve) => {

@@ -15,6 +15,7 @@ import VariantFx from "../vfx/variantFx";
 import level1 from "../data/levels/level1.json";
 import { generateEndlessEnemy, generateLocalSeed, getCycleNumber } from "../data/endlessGenerator";
 import { endlessSync } from "../net/endlessSync";
+import audioManager from "../systems/audioManager.js";
 
 export default class GameScene extends Phaser.Scene {
     constructor() {
@@ -75,6 +76,15 @@ export default class GameScene extends Phaser.Scene {
 
         await delay(this, 700);
         if (!this.beamContainer || !this.beamContainer.scene || !beamS.active || !this.sys?.isActive()) return;
+
+        audioManager.playSfx(this, 'beam_fire');
+        const coreElement = coreName ? db.core?.[coreName]?.element : null;
+        if (coreElement) {
+            this.time.delayedCall(150, () => {
+                if (!this.sys?.isActive()) return;
+                audioManager.playSfx(this, `hit_${coreElement}`);
+            });
+        }
 
         if (this.hero?.active) {
             this.hero.setFlipX(false);
@@ -453,13 +463,22 @@ export default class GameScene extends Phaser.Scene {
             }
         };
 
+        this.syncMusic = () => {
+            const status = this.sys?.settings?.status;
+            if (!this.sys || status === Phaser.Scenes.SHUTDOWN || status === Phaser.Scenes.DESTROYED) return;
+            const track = gameState.enemy?.tier === 'boss' ? 'boss_theme' : 'battle_theme';
+            audioManager.playMusic(this, track);
+        };
+
         if (this.onEnemyUpdatedHandler) {
             gameState.off('enemy-updated', this.onEnemyUpdatedHandler);
         }
         this.onEnemyUpdatedHandler = () => {
             this.checkEnemyStatusVFX();
+            this.syncMusic();
         };
         gameState.on('enemy-updated', this.onEnemyUpdatedHandler);
+        this.syncMusic();
 
         if (this.onLegacyTierUpHandler) {
             gameState.off('legacy-tier-up', this.onLegacyTierUpHandler);

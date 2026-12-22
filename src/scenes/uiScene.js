@@ -14,6 +14,7 @@ import { makePanel } from "../ui/uiKit.js";
 import { getCycleNumber } from "../data/endlessGenerator.js";
 import { endlessSync } from "../net/endlessSync.js";
 import { isTouch } from "../utils/device.js";
+import audioManager from "../systems/audioManager.js";
 
 const ELEMENT_COLORS = {
     fire: { hex: visuals.elementColors.fire, int: hexToInt(visuals.elementColors.fire), short: "F", icon: "icon_fire" },
@@ -195,6 +196,7 @@ export default class uiScene extends Phaser.Scene {
             hitZone.on('pointerdown', (pointer, _lx, _ly, event) => {
                 if (!isTouch && !pointer?.wasTouch) return;
                 event?.stopPropagation?.();
+                audioManager.playSfx(this, "ui_click");
                 const next = !this.enemyVariantTooltip?.visible;
                 this.closeAllTooltips(next ? 'variant' : null);
                 this.enemyVariantTooltip?.setVisible(next);
@@ -597,6 +599,7 @@ export default class uiScene extends Phaser.Scene {
         dormantHit.on('pointerdown', (pointer, _lx, _ly, event) => {
             if (!isTouch && !pointer?.wasTouch) return;
             event?.stopPropagation?.();
+            audioManager.playSfx(this, "ui_click");
             const next = !dormantTooltip.visible;
             this.closeAllTooltips(next ? 'dormant' : null);
             dormantTooltip.setVisible(next);
@@ -656,12 +659,17 @@ export default class uiScene extends Phaser.Scene {
         this.pause.setDisplaySize(28, 28);
         const pauseHitSize = isTouch ? 64 : 44;
         const pauseHit = this.add.zone(pauseOffsetX, 0, pauseHitSize, pauseHitSize).setInteractive({ useHandCursor: true });
-        pauseHit.on('pointerdown', this.openPauseMenu);
+        pauseHit.on('pointerdown', () => {
+            if (!this.isGameEnding && this.sys?.isActive() && !this.scene.isActive('PauseScene') && !this.scene.isPaused('uiScene')) {
+                audioManager.playSfx(this, "ui_click");
+            }
+            this.openPauseMenu();
+        });
 
         const div = this.add.rectangle(-4, 0, 2, L.centerH - 16, hexToInt(colors.panelEdge), 0.4);
 
         this.coinCount = this.initialCoins;
-        this.coin = this.add.image(14, 0, 'pauseCoin', 1).setOrigin(0.5).setDisplaySize(20, 20);
+        this.coin = this.add.image(14, 0, 'coin_new').setOrigin(0.5).setDisplaySize(20, 20);
         this.coinText = makeText(this, 28, 0, String(this.coinCount), "number", {
             fontSize: "18px",
             color: colors.highlight
@@ -761,8 +769,13 @@ export default class uiScene extends Phaser.Scene {
             this.refreshCombatHUD();
         };
 
+        this.lastPlayerHp = gameState.player.health;
         this.onPlayerUpdated = (player) => {
             if (!this.sys?.isActive()) return;
+            if (player.health > this.lastPlayerHp) {
+                audioManager.playSfx(this, "heal");
+            }
+            this.lastPlayerHp = player.health;
             this.hpBar.setHP(player.health, 600);
             this.spBar.setSP(player.shield, 600);
             this.statusSystem.updateStatus(player, this.playerStatusBox);

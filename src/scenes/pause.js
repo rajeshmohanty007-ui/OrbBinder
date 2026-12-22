@@ -5,6 +5,7 @@ import { buildSettingsContent } from "../ui/settingsPanel.js";
 import { getSetting } from "../ui/settings.js";
 import { getLevel } from "../data/levelLoader.js";
 import { getCycleNumber } from "../data/endlessGenerator.js";
+import audioManager from "../systems/audioManager.js";
 
 export default class PauseScene extends Phaser.Scene {
     constructor() {
@@ -12,12 +13,14 @@ export default class PauseScene extends Phaser.Scene {
     }
 
     resumeGame() {
+        audioManager.setDucked(false);
         this.scene.resume("GameScene");
         this.scene.resume("uiScene");
         this.scene.stop("PauseScene");
     }
 
     restartLevel(levelNumber) {
+        audioManager.setDucked(false);
         const lvl = Number.isFinite(Number(levelNumber)) ? Number(levelNumber) : 1;
         this.scene.stop("GameScene");
         this.scene.stop("uiScene");
@@ -26,6 +29,7 @@ export default class PauseScene extends Phaser.Scene {
     }
 
     quitToMenu() {
+        audioManager.setDucked(false);
         this.scene.stop("GameScene");
         this.scene.stop("uiScene");
         this.scene.stop("PauseScene");
@@ -33,6 +37,7 @@ export default class PauseScene extends Phaser.Scene {
     }
 
     create() {
+        audioManager.setDucked(true);
         // Ensure PauseScene renders and captures input above uiScene and GameScene
         this.scene.bringToTop();
         this.input.setTopOnly(true);
@@ -118,30 +123,39 @@ export default class PauseScene extends Phaser.Scene {
                 onClick: () => this.restartLevel(levelNum ?? 1)
             });
 
-        const settingsView = this.add.container(0, 0);
-        settingsView.setVisible(false);
-        panel.add(settingsView);
+        const settingsPanelW = Math.min(440, W - 32);
+        const settingsPanelH = Math.min(440, H - 24);
+        const settingsPanel = makePanel(this, W / 2, H / 2, settingsPanelW, settingsPanelH);
+        settingsPanel.setScrollFactor(0);
+        settingsPanel.setVisible(false);
 
-        const settingsContent = this.add.container(0, -16);
-        buildSettingsContent(this, settingsContent, panelW, 240);
-        const settingsBackBtn = makeButton(this, 0, isEndless ? 98 : 118, "Back", {
+        const settingsTitle = makeTitle(this, 0, -settingsPanelH / 2 + 6, "SETTINGS", {
+            w: 240,
+            h: 52,
+            fontSize: "28px"
+        });
+        settingsPanel.add(settingsTitle);
+
+        const settingsContent = this.add.container(0, -18);
+        buildSettingsContent(this, settingsContent, settingsPanelW - 24, 300, { showHeader: false });
+        const settingsBackBtn = makeButton(this, 0, settingsPanelH / 2 - 38, "Back", {
             w: 140,
             h: 44,
             variant: "secondary",
             onClick: () => {
-                settingsView.setVisible(false);
-                mainView.setVisible(true);
+                settingsPanel.setVisible(false);
+                panel.setVisible(true);
             }
         });
-        settingsView.add([settingsContent, settingsBackBtn]);
+        settingsPanel.add([settingsContent, settingsBackBtn]);
 
         const settingsBtn = makeButton(this, 0, startY + (btnH + gap) * (isEndless ? 1 : 2), "Settings", {
             w: btnW,
             h: btnH,
             variant: "secondary",
             onClick: () => {
-                mainView.setVisible(false);
-                settingsView.setVisible(true);
+                panel.setVisible(false);
+                settingsPanel.setVisible(true);
             }
         });
 
@@ -206,6 +220,7 @@ export default class PauseScene extends Phaser.Scene {
             const curH = this.scale.height;
             shade.setPosition(curW / 2, curH / 2).setSize(curW, curH);
             panel.setPosition(curW / 2, curH / 2);
+            settingsPanel.setPosition(curW / 2, curH / 2);
             refreshCleanTexts(this);
         };
         this.scale.on("resize", onResize);
@@ -215,6 +230,7 @@ export default class PauseScene extends Phaser.Scene {
         this.input.keyboard?.on("keydown-ESC", onResumeKey);
         this.input.keyboard?.on("keydown-P", onResumeKey);
         this.events.once("shutdown", () => {
+            audioManager.setDucked(false);
             this.scale.off("resize", onResize);
             if (typeof window !== "undefined") {
                 window.removeEventListener("resize", onResize);

@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import audioManager from "./audioManager.js";
 
 export default class selectionSystem {
     constructor(scene) {
@@ -28,6 +29,7 @@ export default class selectionSystem {
             if (bought) {
                 this.clearSelection();
             } else {
+                audioManager.playSfx(this.scene.scene, "ui_error");
                 this.scene.shop.shakePrice?.();
             }
             return;
@@ -35,6 +37,7 @@ export default class selectionSystem {
 
         const container = type === 'core' ? this.scene.coreContainer : this.scene.particleContainer;
         this.showHighLighter(type, name, el, container);
+        audioManager.playSfx(this.scene.scene, "option_select");
     }
 
     selectCore(name, el) {

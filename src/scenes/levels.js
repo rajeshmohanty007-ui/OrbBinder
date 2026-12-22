@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import { getLevel } from "../data/levelLoader.js";
 import LevelsBackdrop from "../systems/LevelsBackdrop.js";
 import { getRecords } from "../ui/records.js";
+import audioManager from "../systems/audioManager.js";
 
 export default class LevelsScene extends Phaser.Scene {
     constructor() {
@@ -15,6 +16,7 @@ export default class LevelsScene extends Phaser.Scene {
     }
 
     create() {
+        audioManager.playMusic(this, 'menu_theme');
         // Dynamic nocturnal ruins environment matching StartScene
         this.backdrop = new LevelsBackdrop(this, { offsetX: 0, createClouds: true });
         if (this.backdrop.cloudsFar) {
@@ -58,6 +60,7 @@ export default class LevelsScene extends Phaser.Scene {
             backBtn.clearTint();
         });
         backBtn.on('pointerdown', () => {
+            audioManager.playSfx(this, 'ui_click');
             backBtn.disableInteractive();
             this.tweens.add({
                 targets: [uiLayer, shade],
@@ -149,6 +152,7 @@ export default class LevelsScene extends Phaser.Scene {
 
             stoneSprite.on('pointerdown', (pointer) => {
                 if (!isUnlocked) {
+                    audioManager.playSfx(this, 'ui_error');
                     this.tweens.add({
                         targets: tile,
                         x: { from: x - 4, to: x + 4 },
@@ -162,6 +166,7 @@ export default class LevelsScene extends Phaser.Scene {
                     this.showLockedFeedback(pointer.x, pointer.y);
                     return;
                 }
+                audioManager.playSfx(this, 'ui_click');
                 const levelData = getLevel(i);
                 this.scene.start('GameScene', { level: i, levelData });
             });

@@ -91,3 +91,17 @@ npm run preview
 ## 🛠️ Built With
 - **[Phaser 3](https://phaser.io/)** (`^3.90.0`) - 2D HTML5 game framework.
 - **[Vite](https://vitejs.dev/)** (`^7.3.0`) - Frontend build tooling and dev server.
+
+---
+
+## 🔊 Audio Credits
+Full details are in [`public/assets/audio/CREDITS.txt`](public/assets/audio/CREDITS.txt):
+
+- **Music** ([Pixabay Content License](https://pixabay.com/service/license-summary/)):
+  - `menu_theme`: *"The Happy Whistler (1 min edit)"* by **kaazoom**
+  - `battle_theme`: *"RPG Battle | Chiptune Video Game Music"* by **NickPanek**
+  - `boss_theme`: *"the bale begins"* by **RibhavAgrawal**
+- **Sound Effects**:
+  - `charge`, `beam_fire`, `enemy_attack`, `hit_*`: *"8 Magic Attacks"* by **leohpaz**, **CC-BY 4.0** ([OpenGameArt](https://opengameart.org/content/8-magic-attacks)) — converted to MP3, trimmed, and volume adjusted
+  - `heal`: healing spell by **chisper** (Pixabay Content License)
+  - `ui_*`, `option_*`, `timer_tick`, `victory`, `defeat`, `shield_*`, `enemy_death`: **Kenney** ([kenney.nl](https://kenney.nl)), **CC0**

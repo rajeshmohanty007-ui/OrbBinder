@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { colors, textStyles, hexToInt, spacing } from "./theme.js";
+import audioManager from "../systems/audioManager.js";
 
 const PHASER_MINOR = Number((Phaser.VERSION || "3.0.0").split(".")[1] || 0);
 const SUPPORTS_NINESLICE = PHASER_MINOR >= 60;
@@ -81,7 +82,8 @@ export function makeButton(scene, x, y, label, opts = {}) {
         variant = "primary",
         icon = null,
         onClick = null,
-        fontSize = null
+        fontSize = null,
+        clickSfx = "ui_click"
     } = opts;
 
     const phaserScene = scene?.textures ? scene : (scene?.scene || scene);
@@ -175,6 +177,9 @@ export function makeButton(scene, x, y, label, opts = {}) {
         isPressed = false;
         applyVisualState();
         if (wasPressed && typeof onClick === "function") {
+            if (clickSfx) {
+                audioManager.playSfx(phaserScene, clickSfx);
+            }
             onClick();
         }
     });

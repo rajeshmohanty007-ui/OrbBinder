@@ -9,6 +9,7 @@ import balance from "../data/balance.json";
 import { getCycleNumber } from "../data/endlessGenerator.js";
 import { deleteEndlessSave } from "../data/endlessStorage.js";
 import { endlessSync, NICKNAME_RE } from "../net/endlessSync.js";
+import audioManager from "../systems/audioManager.js";
 
 const STAR_2_HP_PCT = 35;
 const STAR_3_HP_PCT = 70;
@@ -74,13 +75,49 @@ export default class EndScene extends Phaser.Scene {
         return 1;
     }
 
+    playEndAudio(isWin) {
+        audioManager.setDucked(false);
+        audioManager.stopMusic();
+
+        let cancelled = false;
+        const key = isWin ? "victory" : "defeat";
+        const sfx = audioManager.playSfx(this, key);
+
+        const onComplete = () => {
+            if (cancelled || !this.sys?.isActive()) return;
+            audioManager.playMusic(this, "menu_theme");
+        };
+
+        if (sfx) {
+            sfx.once("complete", onComplete);
+        } else {
+            audioManager.playMusic(this, "menu_theme");
+        }
+
+        this.events.once("shutdown", () => {
+            cancelled = true;
+            if (sfx) {
+                sfx.off?.("complete", onComplete);
+                if (sfx.isPlaying) {
+                    try {
+                        sfx.stop();
+                    } catch {
+                        // Ignore
+                    }
+                }
+            }
+        });
+    }
+
     create() {
-        if (this.endStats?.endless) {
+        const isEndless = Boolean(this.endStats?.endless);
+        const isWin = !isEndless && this.end === "win";
+        this.playEndAudio(isWin);
+
+        if (isEndless) {
             this.createEndlessGameOver();
             return;
         }
-
-        const isWin = this.end === "win";
         const reduceFlashing = Boolean(getSetting("reduceFlashing"));
 
         const turns = Number(this.endStats.turns ?? gameState.turnInLevel ?? 0);

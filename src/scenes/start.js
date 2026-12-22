@@ -10,6 +10,7 @@ import { loadEndlessSave } from "../data/endlessStorage.js";
 import { endlessSync } from "../net/endlessSync.js";
 import { isTouch } from "../utils/device.js";
 import { getRecords } from "../ui/records.js";
+import audioManager from "../systems/audioManager.js";
 
 export default class StartScene extends Phaser.Scene {
     constructor() {
@@ -248,6 +249,77 @@ export default class StartScene extends Phaser.Scene {
         this.levelsBackdrop = new LevelsBackdrop(this, { offsetX: 960, createClouds: false });
     }
 
+    makeIconButton(x, y, textureKey, label, onClick) {
+        const container = this.add.container(x, y).setDepth(10);
+        const icon = this.add.image(0, 0, textureKey).setOrigin(0.5);
+        icon.setDisplaySize(44, 50);
+        container.add(icon);
+
+        const tip = makeText(this, 0, 34, label, 'clean', {
+            fontSize: '12px',
+            color: colors.text,
+            backgroundColor: '#141a2bee',
+            padding: { x: 6, y: 2 }
+        }).setOrigin(0.5, 0).setVisible(false);
+        container.add(tip);
+
+        const hit = this.add.zone(0, 0, 48, 52).setInteractive({ useHandCursor: true });
+        container.add(hit);
+
+        let isEnabled = true;
+        let isPressed = false;
+
+        hit.on('pointerover', () => {
+            if (!isEnabled) return;
+            icon.setScale(1.08);
+            icon.setTint(0xe8f6ff);
+            if (!isTouch) tip.setVisible(true);
+        });
+
+        hit.on('pointerout', () => {
+            isPressed = false;
+            icon.setY(0);
+            icon.setScale(1);
+            icon.clearTint();
+            tip.setVisible(false);
+        });
+
+        hit.on('pointerdown', () => {
+            if (!isEnabled) return;
+            isPressed = true;
+            icon.setY(2);
+        });
+
+        hit.on('pointerup', () => {
+            if (!isEnabled) return;
+            const wasPressed = isPressed;
+            isPressed = false;
+            icon.setY(0);
+            if (wasPressed && typeof onClick === 'function') {
+                audioManager.playSfx(this, 'ui_click');
+                onClick();
+            }
+        });
+
+        container.setEnabled = (enabled) => {
+            isEnabled = Boolean(enabled);
+            isPressed = false;
+            icon.setY(0);
+            icon.setScale(1);
+            icon.clearTint();
+            tip.setVisible(false);
+            container.setAlpha(isEnabled ? 1 : 0.45);
+            if (isEnabled) {
+                hit.setInteractive({ useHandCursor: true });
+            } else {
+                hit.disableInteractive();
+            }
+            return container;
+        };
+
+        return container;
+    }
+
     startUI() {
         this.createAnimatedBackdrop();
 
@@ -255,12 +327,37 @@ export default class StartScene extends Phaser.Scene {
         shade.setDepth(6);
 
         const menuX = 480;
+        const btnW = 300;
+        const addHoverPop = (btn) => {
+            btn.hitZone?.on('pointerover', () => {
+                if (btn.alpha < 1) return;
+                this.tweens.killTweensOf(btn);
+                this.tweens.add({
+                    targets: btn,
+                    scaleX: 1.05,
+                    scaleY: 1.05,
+                    duration: 100,
+                    ease: 'Sine.easeOut'
+                });
+            });
+            btn.hitZone?.on('pointerout', () => {
+                this.tweens.killTweensOf(btn);
+                this.tweens.add({
+                    targets: btn,
+                    scaleX: 1,
+                    scaleY: 1,
+                    duration: 100,
+                    ease: 'Sine.easeOut'
+                });
+            });
+            return btn;
+        };
 
-        const startBtn = makeButton(this, menuX, 128, 'Start Game', {
-            w: 256,
+        const startBtn = addHoverPop(makeButton(this, menuX, 178, 'Start Game', {
+            w: btnW,
             h: 54,
             variant: 'primary',
-            fontSize: '20px',
+            fontSize: '21px',
             onClick: () => {
                 if (this.isTransitioning || this.activePopup) return;
                 this.isTransitioning = true;
@@ -281,67 +378,49 @@ export default class StartScene extends Phaser.Scene {
                 });
                 this.cameras.main.pan(1440, 270, 850, 'Cubic.easeInOut');
             }
-        }).setDepth(10);
+        }).setDepth(10));
 
-        const endlessBtn = makeButton(this, menuX, 190, 'Endless Mode', {
-            w: 224,
-            h: 44,
+        const endlessBtn = addHoverPop(makeButton(this, menuX, 244, 'Endless Mode', {
+            w: btnW,
+            h: 48,
             variant: 'secondary',
-            fontSize: '16px',
+            fontSize: '17px',
             onClick: () => {
                 if (!this.isTransitioning) this.openEndlessPopup();
             }
-        }).setDepth(10);
+        }).setDepth(10));
 
-        const howToBtn = makeButton(this, menuX, 242, 'How to Play', {
-            w: 224,
-            h: 44,
+        const howToBtn = addHoverPop(makeButton(this, menuX, 304, 'How to Play', {
+            w: btnW,
+            h: 48,
             variant: 'secondary',
-            fontSize: '16px',
+            fontSize: '17px',
             onClick: () => {
                 if (!this.isTransitioning) this.openHowToPlayPopup();
             }
-        }).setDepth(10);
+        }).setDepth(10));
 
-        const recordsBtn = makeButton(this, menuX, 294, 'Records', {
-            w: 224,
-            h: 44,
+        const recordsBtn = addHoverPop(makeButton(this, menuX, 364, 'Records', {
+            w: btnW,
+            h: 48,
             variant: 'secondary',
-            fontSize: '16px',
+            fontSize: '17px',
             onClick: () => {
                 if (!this.isTransitioning) this.openRecordsPopup();
             }
-        }).setDepth(10);
+        }).setDepth(10));
 
-        const settingsBtn = makeButton(this, menuX, 346, 'Settings', {
-            w: 224,
-            h: 44,
-            variant: 'secondary',
-            fontSize: '16px',
-            onClick: () => {
-                if (!this.isTransitioning) this.openSettingsPopup();
-            }
-        }).setDepth(10);
+        const settingsBtn = this.makeIconButton(44, 44, 'settings', 'Settings', () => {
+            if (!this.isTransitioning && !this.activePopup) this.openSettingsPopup();
+        });
 
-        const leaderboardBtn = makeButton(this, menuX, 398, 'Leaderboard', {
-            w: 224,
-            h: 44,
-            variant: 'secondary',
-            fontSize: '16px',
-            onClick: () => {
-                if (!this.isTransitioning) this.openLeaderboardPopup();
-            }
-        }).setDepth(10);
+        const leaderboardBtn = this.makeIconButton(102, 44, 'trophy', 'Leaderboard', () => {
+            if (!this.isTransitioning && !this.activePopup) this.openLeaderboardPopup();
+        });
 
-        const feedbackBtn = makeButton(this, menuX, 450, 'Feedback', {
-            w: 224,
-            h: 44,
-            variant: 'secondary',
-            fontSize: '16px',
-            onClick: () => {
-                if (!this.isTransitioning) this.openFeedbackPopup();
-            }
-        }).setDepth(10);
+        const feedbackBtn = this.makeIconButton(160, 44, 'feedback', 'Feedback', () => {
+            if (!this.isTransitioning && !this.activePopup) this.openFeedbackPopup();
+        });
 
         let fullscreenBtn = null;
         if (isTouch && this.scale.fullscreen?.available) {
@@ -1100,11 +1179,11 @@ export default class StartScene extends Phaser.Scene {
         this.openPopup({
             title: 'SETTINGS',
             width: 500,
-            height: 390,
+            height: 410,
             buildContent: (content) => {
-                const inner = this.add.container(0, 20);
+                const inner = this.add.container(0, 14);
                 content.add(inner);
-                buildSettingsContent(this, inner, 460, 290);
+                buildSettingsContent(this, inner, 460, 290, { showHeader: false });
             }
         });
     }
@@ -1138,16 +1217,16 @@ export default class StartScene extends Phaser.Scene {
         this.openPopup({
             title: 'HOW TO PLAY',
             width: 580,
-            height: 380,
+            height: 404,
             buildContent: (content) => {
-                const headingText = makeText(this, 0, -104, '', 'pixel', {
+                const headingText = makeText(this, 0, -112, '', 'pixel', {
                     fontSize: '18px',
                     color: colors.highlight
                 }).setOrigin(0.5);
 
-                const iconRow = this.add.container(0, -60);
+                const iconRow = this.add.container(0, -68);
 
-                const bodyText = makeText(this, 0, 24, '', 'clean', {
+                const bodyText = makeText(this, 0, 16, '', 'clean', {
                     fontSize: '15px',
                     color: colors.text,
                     align: 'center',
@@ -1155,12 +1234,12 @@ export default class StartScene extends Phaser.Scene {
                     wordWrap: { width: 500 }
                 }).setOrigin(0.5);
 
-                const pageLabel = makeText(this, 0, 134, '', 'clean', {
+                const pageLabel = makeText(this, 0, 122, '', 'clean', {
                     fontSize: '14px',
                     color: colors.muted
                 }).setOrigin(0.5);
 
-                const backBtn = makeButton(this, -140, 134, 'Back', {
+                const backBtn = makeButton(this, -140, 122, 'Back', {
                     w: 120,
                     h: 48,
                     variant: 'secondary',
@@ -1173,7 +1252,7 @@ export default class StartScene extends Phaser.Scene {
                     }
                 });
 
-                const nextBtn = makeButton(this, 140, 134, 'Next', {
+                const nextBtn = makeButton(this, 140, 122, 'Next', {
                     w: 120,
                     h: 48,
                     variant: 'primary',
@@ -1185,6 +1264,20 @@ export default class StartScene extends Phaser.Scene {
                         }
                     }
                 });
+
+                const creditsLine = makeText(
+                    this,
+                    0,
+                    168,
+                    'Audio: kaazoom, NickPanek, RibhavAgrawal, chisper (Pixabay) • leohpaz (CC-BY 4.0) • Kenney (CC0)',
+                    'clean',
+                    {
+                        fontSize: '11px',
+                        color: colors.muted,
+                        align: 'center',
+                        wordWrap: { width: 540 }
+                    }
+                ).setOrigin(0.5);
 
                 const renderPage = () => {
                     const p = pages[pageIdx];
@@ -1226,13 +1319,15 @@ export default class StartScene extends Phaser.Scene {
                     }
                 };
 
-                content.add([headingText, iconRow, bodyText, pageLabel, backBtn, nextBtn]);
+                content.add([headingText, iconRow, bodyText, pageLabel, backBtn, nextBtn, creditsLine]);
                 renderPage();
             }
         });
     }
 
     create() {
+        audioManager.setDucked(false);
+        audioManager.playMusic(this, 'menu_theme');
         this.input.setTopOnly(true);
         this.cameras.main.setBounds(0, 0, 1920, 540);
         this.wasPortrait = this.isPortrait();

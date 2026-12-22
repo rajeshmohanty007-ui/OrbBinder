@@ -1,0 +1,10 @@
+Music (Pixabay Content License, https://pixabay.com/service/license-summary/)
+- menu_theme: "The Happy Whistler (1 min edit)" by kaazoom
+- battle_theme: "RPG Battle | Chiptune Video Game Music" by NickPanek
+- boss_theme: "the bale begins" by RibhavAgrawal
+
+Sound effects
+- charge, beam_fire, enemy_attack, hit_*: "8 Magic Attacks" by leohpaz, CC-BY 4.0
+  https://opengameart.org/content/8-magic-attacks (converted to MP3, trimmed, volume adjusted)
+- heal: healing spell by chisper, Pixabay Content License
+- ui_*, option_*, timer_tick, victory, defeat, shield_*, enemy_death: Kenney (kenney.nl), CC0

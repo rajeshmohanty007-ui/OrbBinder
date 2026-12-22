@@ -3,6 +3,7 @@ import { colors, makeText } from "../ui/theme.js";
 import { makePanel } from "../ui/uiKit.js";
 import { getSetting } from "../ui/settings.js";
 import { isTouch } from "../utils/device.js";
+import audioManager from "../systems/audioManager.js";
 
 const ELEMENT_ICON_KEYS = {
     fire: "icon_fire",
@@ -88,7 +89,7 @@ export default class Shop {
             color: colors.highlight
         }).setOrigin(1, 0);
 
-        this.coinIcon = this.phaserScene.add.image(w - 28, 17, "pauseCoin", 1).setOrigin(0.5);
+        this.coinIcon = this.phaserScene.add.image(w - 28, 17, "coin_new").setOrigin(0.5);
         this.coinIcon.setDisplaySize(13, 13);
 
         this.effectText = makeText(this.phaserScene, textLeft, 46, "", "clean", {
@@ -258,6 +259,7 @@ export default class Shop {
         }
 
         this.scene.coinCount -= cost;
+        audioManager.playSfx(this.phaserScene, "option_buy");
         const L = this.scene.getStripLayout();
         this.scene.textBubbleVfx.showText(
             `-${cost}`,
@@ -314,6 +316,10 @@ export default class Shop {
         const type = el.getData('slotType');
         const name = el.getData('slotName');
         if (!type || !name || this.scene.beam[type] !== name) return;
+
+        if (!silent) {
+            audioManager.playSfx(this.phaserScene, "ui_click");
+        }
 
         const cost = this.getItemCost(name);
         if (cost > 0) {

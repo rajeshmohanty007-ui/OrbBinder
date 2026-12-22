@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { getSetting } from "../ui/settings.js";
+import audioManager from "../systems/audioManager.js";
 
 export default class Timer extends Phaser.GameObjects.Graphics {
     constructor(scene, x, y, width, height, duration, color = 0xffd27a, onComplete = () => { }) {
@@ -13,6 +14,7 @@ export default class Timer extends Phaser.GameObjects.Graphics {
         this.timer = 0;
         this.running = false;
         this.pulseTime = 0;
+        this.lastTickSecond = null;
 
         this.scene.add.existing(this);
         this.setDepth(5);
@@ -33,6 +35,7 @@ export default class Timer extends Phaser.GameObjects.Graphics {
         this.running = false;
         this.timer = 0;
         this.pulseTime = 0;
+        this.lastTickSecond = null;
         this.setAlpha(1);
         this.setVisible(false);
         super.clear();
@@ -45,6 +48,7 @@ export default class Timer extends Phaser.GameObjects.Graphics {
     restart() {
         this.timer = 0;
         this.pulseTime = 0;
+        this.lastTickSecond = null;
         this.running = true;
         this.setAlpha(1);
         this.setVisible(true);
@@ -56,6 +60,15 @@ export default class Timer extends Phaser.GameObjects.Graphics {
         this.timer += delta;
         this.pulseTime += delta;
         this.draw();
+        const remaining = Math.max(0, this.duration - this.timer);
+        const remainingSec = Math.ceil(remaining / 1000);
+        if (remainingSec >= 1 && remainingSec <= 5 && remainingSec !== this.lastTickSecond) {
+            this.lastTickSecond = remainingSec;
+            const isPaused = this.scene?.scene?.isPaused?.() || this.scene?.scene?.isActive?.("PauseScene");
+            if (!isPaused && this.scene?.sys?.isActive?.()) {
+                audioManager.playSfx(this.scene, "timer_tick");
+            }
+        }
         if (this.timer >= this.duration) {
             this.hide();
             this.onComplete();

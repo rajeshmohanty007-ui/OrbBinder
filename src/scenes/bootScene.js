@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import { BEAM_ASSET_MAP } from "../data/beamMapping";
 import enemyAnims from "../data/enemyAnims.json";
 import db from "../data/db.json";
+import audioManager from "../systems/audioManager.js";
 
 export default class BootScene extends Phaser.Scene {
     constructor() {
@@ -45,6 +46,7 @@ export default class BootScene extends Phaser.Scene {
         this.load.image("char", 'assets/UI/ch.png');
         this.load.image("settings", 'assets/UI/se.png');
         this.load.image("trophy", 'assets/UI/tr.png');
+        this.load.image("feedback", 'assets/UI/fb.png');
         this.load.image("resume", 'assets/UI/pl.png');
         this.load.image("back", 'assets/UI/Back.png');
         this.load.image("levelStone", 'assets/UI/level_stone.png');
@@ -94,6 +96,7 @@ export default class BootScene extends Phaser.Scene {
 
         // --- UI Scene Assets ---
         this.load.spritesheet('pauseCoin', 'assets/UI/pauseCoin.png', { frameWidth: 32, frameHeight: 32 });
+        this.load.image('coin_new', 'assets/UI/coin_new.png');
         this.load.spritesheet('AoE', 'assets/UI/AoE.png', { frameWidth: 64, frameHeight: 64 });
         this.load.image('highlighter', 'assets/UI/highlighter.png');
 
@@ -118,6 +121,38 @@ export default class BootScene extends Phaser.Scene {
         this.load.image('icon_earth', 'assets/UI/kit/icon_earth.png');
         this.load.image('star_on', 'assets/UI/kit/star_on.png');
         this.load.image('star_off', 'assets/UI/kit/star_off.png');
+
+        // --- Audio Assets ---
+        [
+            'menu_theme',
+            'battle_theme',
+            'boss_theme'
+        ].forEach((key) => {
+            this.load.audio(key, `assets/audio/music/${key}.mp3`);
+        });
+
+        [
+            'ui_click',
+            'ui_error',
+            'option_select',
+            'option_buy',
+            'timer_tick',
+            'beam_fire',
+            'charge',
+            'hit_fire',
+            'hit_water',
+            'hit_wind',
+            'hit_earth',
+            'enemy_attack',
+            'enemy_death',
+            'shield_hit',
+            'shield_break',
+            'heal',
+            'victory',
+            'defeat'
+        ].forEach((key) => {
+            this.load.audio(key, `assets/audio/sfx/${key}.mp3`);
+        });
     }
 
     async create() {
@@ -143,6 +178,7 @@ export default class BootScene extends Phaser.Scene {
             }).setOrigin(0.5);
 
             retryBg.once('pointerup', () => {
+                audioManager.playSfx(this, 'ui_click');
                 if (this.sys?.isActive()) {
                     this.scene.restart();
                 }

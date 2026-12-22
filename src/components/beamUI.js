@@ -17,6 +17,7 @@ import { getSetting } from "../ui/settings.js";
 import { ENDLESS_CONSTANTS } from "../data/endlessGenerator";
 import { endlessSync } from "../net/endlessSync";
 import { isTouch } from "../utils/device.js";
+import audioManager from "../systems/audioManager.js";
 
 export default class BeamUI {
     constructor(scene) {
@@ -227,8 +228,9 @@ export default class BeamUI {
         const hit = this.scene.add.zone(size / 2, size / 2, Math.max(44, size), Math.max(44, size))
             .setInteractive({ useHandCursor: true });
         hit.on('pointerdown', () => {
-            this.pulseIconClick(c);
-            this.rerollShop(rowType);
+            if (this.rerollShop(rowType)) {
+                this.pulseIconClick(c);
+            }
         });
 
         c.add([icon, costTxt, hit]);
@@ -296,6 +298,7 @@ export default class BeamUI {
         this.legacyHitZone.on('pointerdown', (pointer, _lx, _ly, event) => {
             if (!isTouch && !pointer?.wasTouch) return;
             event?.stopPropagation?.();
+            audioManager.playSfx(this.scene, "ui_click");
             const next = !this.legacyTooltip?.visible;
             this.scene.closeAllTooltips?.(next ? 'legacy' : null);
             if (next) {
@@ -388,6 +391,7 @@ export default class BeamUI {
             h: L.actionH,
             variant: "secondary",
             fontSize: "13px",
+            clickSfx: null,
             onClick: () => this.triggerCharge()
         });
 
@@ -620,14 +624,18 @@ export default class BeamUI {
     }
 
     rerollShop(row = 'all') {
-        if (this.beamAnimationRunning || this.menuEnabled === false) return;
+        if (this.beamAnimationRunning || this.menuEnabled === false) return false;
         const L = this.getStripLayout();
         if (gameState.rerollsUsed >= balance.maxRerollsPerTurn) {
+            audioManager.playSfx(this.scene, "ui_error");
             this.textBubbleVfx.showText('Max re-rolls reached', L.W * 0.6, L.stripY - 22, 900, undefined, '14px', colors.panelFill, colors.fire);
-            return;
+            return false;
         }
         const cost = this.getEffectiveRerollCost();
-        if (this.coinCount < cost) return;
+        if (this.coinCount < cost) {
+            audioManager.playSfx(this.scene, "ui_error");
+            return false;
+        }
 
         if (cost > 0) {
             this.coinCount -= cost;
@@ -635,6 +643,7 @@ export default class BeamUI {
             this.textBubbleVfx.showText(`-${cost}`, L.rerollX + 20, L.stripY - 20, 750, undefined, "15px", colors.panelFill, colors.fire);
         }
         gameState.rerollsUsed += 1;
+        audioManager.playSfx(this.scene, "option_buy");
 
         this.selectionSystem.clearSelection();
         if (row === 'core') {
@@ -646,12 +655,14 @@ export default class BeamUI {
             this.partRender.refreshParticle(this.particles, false);
         }
         this.setMenuOptionsMuted(false);
+        return true;
     }
 
     triggerCharge() {
         if (this.beamAnimationRunning || this.menuEnabled === false) return;
         if (gameState.player.charged || (gameState.player.stanceCounter ?? 0) > 0) return;
 
+        audioManager.playSfx(this.scene, "charge");
         this.selectionSystem.clearSelection();
         this.timer.hide();
         this.disable();
@@ -765,19 +776,22 @@ export default class BeamUI {
 
     updateRefreshButtons() {
         const cost = this.getEffectiveRerollCost();
-        const canReroll = !this.beamAnimationRunning
-            && this.menuEnabled !== false
+        const isTurnInteractive = !this.beamAnimationRunning && this.menuEnabled !== false;
+        const canReroll = isTurnInteractive
             && gameState.rerollsUsed < balance.maxRerollsPerTurn
             && this.coinCount >= cost;
 
         [this.refreshCoreBtn, this.refreshParticleBtn].forEach(btn => {
             if (!btn) return;
+            if (isTurnInteractive) {
+                btn.hitZone?.setInteractive({ useHandCursor: canReroll });
+            } else {
+                btn.hitZone?.disableInteractive();
+            }
             if (canReroll) {
-                btn.hitZone?.setInteractive({ useHandCursor: true });
                 btn.setAlpha(1);
                 btn.icon?.clearTint?.();
             } else {
-                btn.hitZone?.disableInteractive();
                 btn.setAlpha(0.4);
                 btn.icon?.setTint?.(0x777777);
             }
@@ -945,6 +959,13 @@ export default class BeamUI {
             charged: wasCharged,
             filter: (e) => !isPreDamageHeroEffect(e)
         });
+        const pendingBreakShield = (gameState.enemy.status || [])
+            .filter(e => e.type === "break_shield")
+            .reduce((sum, e) => sum + (e.value ?? 0), 0);
+        const predictedEnemyShieldAfter = Math.max(0, gameState.enemy.shield - pendingBreakShield);
+        if (shieldBefore > 0 && predictedEnemyShieldAfter < shieldBefore) {
+            audioManager.playSfx(this.scene, predictedEnemyShieldAfter <= 0 ? "shield_break" : "shield_hit");
+        }
         await applyImmediateEffects(gameState.player, gameState.enemy, this.scene.heroFeed, this.scene.enemyFeed);
 
         if (gameState.enemy.charging && shieldBefore > 0 && gameState.enemy.shield <= 0) {
@@ -972,6 +993,10 @@ export default class BeamUI {
     }
 
     handleEnemyDefeated() {
+        if (gameState.enemy && !gameState.enemy._deathSfxPlayed) {
+            gameState.enemy._deathSfxPlayed = true;
+            audioManager.playSfx(this.scene, "enemy_death");
+        }
         const GameScene = this.scene.scene.get('GameScene');
         GameScene?.variantFx?.cleanup();
         if (GameScene?.enemySprite?.active) {

@@ -1,6 +1,8 @@
-import { colors, textStyles, spacing } from "./theme.js";
+import Phaser from "phaser";
+import { colors, textStyles, spacing, makeText } from "./theme.js";
 import { getSetting, setSetting } from "./settings.js";
 import { makeButton } from "./uiKit.js";
+import audioManager from "../systems/audioManager.js";
 
 /**
  * Build reusable settings controls inside a container.
@@ -8,24 +10,93 @@ import { makeButton } from "./uiKit.js";
  * @param {Phaser.GameObjects.Container} container
  * @param {number} w
  * @param {number} h
+ * @param {object} [opts]
  */
-export function buildSettingsContent(scene, container, w, h) {
-    const topY = -h / 2 + spacing.lg;
+export function buildSettingsContent(scene, container, w, h, opts = {}) {
+    const { showHeader = true } = opts;
+    const topY = -h / 2 + (showHeader ? spacing.md : spacing.sm);
 
-    const header = scene.add.text(0, topY, "SETTINGS", {
-        ...textStyles.TITLE,
-        fontSize: "24px",
-        color: colors.highlight
-    }).setOrigin(0.5);
-    container.add(header);
+    if (showHeader) {
+        const header = scene.add.text(0, topY, "SETTINGS", {
+            ...textStyles.TITLE,
+            fontSize: "24px",
+            color: colors.highlight
+        }).setOrigin(0.5);
+        container.add(header);
+    }
 
     const rowWidth = Math.min(w - spacing.md * 2, 420);
     const labelX = -rowWidth / 2;
-    const toggleW = 104;
-    const toggleX = rowWidth / 2 - toggleW / 2;
+    const rightEdge = rowWidth / 2;
+    const rowStep = 50;
+    const firstRowY = showHeader ? topY + 42 : topY + 22;
 
-    // 1. Screen Shake toggle
-    const shakeY = topY + spacing.lg + spacing.xs;
+    const addVolumeRow = (label, settingKey, y, { isSfx = false } = {}) => {
+        const rowLabel = scene.add.text(labelX, y, label, textStyles.LABEL).setOrigin(0, 0.5);
+        const raw = Number(getSetting(settingKey));
+        let pct = Math.round(Phaser.Math.Clamp(Number.isFinite(raw) ? raw : 0.7, 0, 1) * 10) * 10;
+
+        const btnSize = 44;
+        const valW = 54;
+        const plusX = rightEdge - btnSize / 2;
+        const valX = plusX - btnSize / 2 - valW / 2;
+        const minusX = valX - valW / 2 - btnSize / 2;
+
+        const valText = makeText(scene, valX, y, `${pct}%`, "number", {
+            fontSize: "16px",
+            color: colors.highlight
+        }).setOrigin(0.5);
+
+        const updateControls = () => {
+            valText.setText(`${pct}%`);
+            minusBtn.setEnabled(pct > 0);
+            plusBtn.setEnabled(pct < 100);
+        };
+
+        const applyChange = (nextPct) => {
+            pct = Phaser.Math.Clamp(nextPct, 0, 100);
+            setSetting(settingKey, pct / 100);
+            audioManager.refreshVolumes();
+            if (isSfx) {
+                audioManager.playSfx(scene, "ui_click");
+            }
+            updateControls();
+        };
+
+        const minusBtn = makeButton(scene, minusX, y, "-", {
+            w: btnSize,
+            h: btnSize,
+            variant: "secondary",
+            fontSize: "20px",
+            clickSfx: isSfx ? null : "ui_click",
+            onClick: () => applyChange(pct - 10)
+        });
+
+        const plusBtn = makeButton(scene, plusX, y, "+", {
+            w: btnSize,
+            h: btnSize,
+            variant: "secondary",
+            fontSize: "20px",
+            clickSfx: isSfx ? null : "ui_click",
+            onClick: () => applyChange(pct + 10)
+        });
+
+        updateControls();
+        container.add([rowLabel, minusBtn, valText, plusBtn]);
+    };
+
+    // 1. Music & SFX Volume controls
+    const musicY = firstRowY;
+    addVolumeRow("Music", "musicVolume", musicY);
+
+    const sfxY = musicY + rowStep;
+    addVolumeRow("SFX", "sfxVolume", sfxY, { isSfx: true });
+
+    const toggleW = 104;
+    const toggleX = rightEdge - toggleW / 2;
+
+    // 3. Screen Shake toggle
+    const shakeY = sfxY + rowStep;
     const shakeLabel = scene.add.text(labelX, shakeY, "Screen Shake", textStyles.LABEL).setOrigin(0, 0.5);
     let shakeVal = Boolean(getSetting("screenShake"));
     const shakeBtn = makeButton(scene, toggleX, shakeY, shakeVal ? "ON" : "OFF", {
@@ -43,8 +114,8 @@ export function buildSettingsContent(scene, container, w, h) {
     });
     container.add([shakeLabel, shakeBtn]);
 
-    // 2. Reduce Flashing toggle
-    const flashY = shakeY + spacing.xl + spacing.xs;
+    // 4. Reduce Flashing toggle
+    const flashY = shakeY + rowStep;
     const flashLabel = scene.add.text(labelX, flashY, "Reduce Flashing", textStyles.LABEL).setOrigin(0, 0.5);
     let flashVal = Boolean(getSetting("reduceFlashing"));
     const flashBtn = makeButton(scene, toggleX, flashY, flashVal ? "ON" : "OFF", {
@@ -62,12 +133,12 @@ export function buildSettingsContent(scene, container, w, h) {
     });
     container.add([flashLabel, flashBtn]);
 
-    // 3. Reset Progress with inline confirm step
-    const resetY = flashY + spacing.xl + spacing.xs;
+    // 5. Reset Progress with inline confirm step
+    const resetY = flashY + rowStep;
     const confirmGroup = scene.add.container(0, resetY);
     confirmGroup.setVisible(false);
 
-    const statusText = scene.add.text(0, resetY + spacing.lg + spacing.xs, "", {
+    const statusText = scene.add.text(0, resetY + 34, "", {
         ...textStyles.SMALL,
         color: colors.success
     }).setOrigin(0.5);

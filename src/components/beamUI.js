@@ -14,6 +14,8 @@ import Timer from "./timer";
 import { makePanel, makeButton } from "../ui/uiKit.js";
 import { colors, hexToInt, makeText } from "../ui/theme.js";
 import { getSetting } from "../ui/settings.js";
+import { ENDLESS_CONSTANTS } from "../data/endlessGenerator";
+import { endlessSync } from "../net/endlessSync";
 
 export default class BeamUI {
     constructor(scene) {
@@ -974,9 +976,33 @@ export default class BeamUI {
 
         const maxShield = gameState.player.maxShield ?? balance.playerMaxShield;
         const maxHP = gameState.player.maxHP ?? balance.playerMaxHealth;
-        gameState.player.shield = Math.min(maxShield, gameState.player.shield + balance.recovery.shield);
-        gameState.player.health = Math.min(maxHP, gameState.player.health + balance.recovery.health);
-        gameState.notifyPlayerUpdated();
+
+        if (GameScene?.isEndless) {
+            const pct = tier === "boss"
+                ? ENDLESS_CONSTANTS.BOSS_RECOVERY_PCT
+                : ENDLESS_CONSTANTS.RECOVERY_PCT;
+            const spGain = Math.round(maxShield * pct);
+            const hpGain = Math.round(maxHP * pct);
+            gameState.player.shield = Math.min(maxShield, gameState.player.shield + spGain);
+            gameState.player.health = Math.min(maxHP, gameState.player.health + hpGain);
+            gameState.notifyPlayerUpdated();
+
+            GameScene.endlessKills = (GameScene.endlessKills ?? 0) + 1;
+            const updatedSave = endlessSync.recordLocalKill({
+                baseSave: GameScene.endlessSave,
+                gameState,
+                coins: this.scene.coinCount
+            });
+            GameScene.endlessSave = updatedSave;
+            this.scene.updateEndlessHUD?.({
+                kills: GameScene.endlessKills,
+                ranked: endlessSync.isRanked()
+            });
+        } else {
+            gameState.player.shield = Math.min(maxShield, gameState.player.shield + balance.recovery.shield);
+            gameState.player.health = Math.min(maxHP, gameState.player.health + balance.recovery.health);
+            gameState.notifyPlayerUpdated();
+        }
 
         this.scene.events.emit('scene-over', this.scene.coinCount);
         this.close();

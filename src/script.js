@@ -7,6 +7,11 @@ import GameScene from "./scenes/gameScene.js";
 import EndScene from "./scenes/end.js";
 import uiScene from "./scenes/uiScene.js";
 import PauseScene from "./scenes/pause.js";
+import { endlessSync } from "./net/endlessSync.js";
+
+if (typeof window !== "undefined") {
+    endlessSync.resumeFromStorage();
+}
 
 const config = {
     type: Phaser.AUTO,

@@ -185,6 +185,20 @@ export default class ParallaxBackground {
         if (this.spawnedWaves.has(index)) return;
         this.spawnedWaves.add(index);
 
+        const cullBeforeX = 960 * index * 1.32 - 200;
+        if (this.fgPillars.length > 0) {
+            const kept = [];
+            for (const pillar of this.fgPillars) {
+                if (!pillar || !pillar.scene) continue;
+                if (pillar.x < cullBeforeX) {
+                    pillar.destroy();
+                } else {
+                    kept.push(pillar);
+                }
+            }
+            this.fgPillars = kept;
+        }
+
         if (index === 0) {
             // Sweeps past hero early while walking toward wave 0 combat
             this.addForegroundPillar(740, false, 1.9);

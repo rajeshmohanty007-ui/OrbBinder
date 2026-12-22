@@ -4,6 +4,7 @@ import { makePanel, makeButton, makeTitle } from "../ui/uiKit.js";
 import { buildSettingsContent } from "../ui/settingsPanel.js";
 import { getSetting } from "../ui/settings.js";
 import { getLevel } from "../data/levelLoader.js";
+import { getCycleNumber } from "../data/endlessGenerator.js";
 
 export default class PauseScene extends Phaser.Scene {
     constructor() {
@@ -41,6 +42,7 @@ export default class PauseScene extends Phaser.Scene {
 
         const gs = this.scene.get("GameScene");
         const ui = this.scene.get("uiScene");
+        const isEndless = Boolean(gs?.isEndless || ui?.isEndless);
         const levelNum = Number.isFinite(Number(gs?.levelNumber))
             ? Number(gs.levelNumber)
             : (Number.isFinite(Number(ui?.level)) ? Number(ui.level) : null);
@@ -60,7 +62,7 @@ export default class PauseScene extends Phaser.Scene {
         });
 
         const panelW = Math.min(360, W - 32);
-        const panelH = Math.min(320, H - 32);
+        const panelH = Math.min(isEndless ? 280 : 320, H - 32);
         const panel = makePanel(this, W / 2, H / 2, panelW, panelH);
         panel.setScrollFactor(0);
 
@@ -76,12 +78,19 @@ export default class PauseScene extends Phaser.Scene {
         panel.add(mainView);
 
         const infoParts = [];
-        if (levelNum !== null) infoParts.push(`Level ${levelNum}`);
-        if (enemyCurrent !== null && enemyTotal !== null) infoParts.push(`Enemy ${enemyCurrent}/${enemyTotal}`);
-        if (coins !== null) infoParts.push(`Coins: ${coins}`);
+        if (isEndless) {
+            const kills = gs?.endlessKills ?? ui?.endlessKills ?? 0;
+            const cycle = getCycleNumber(kills);
+            infoParts.push(`Kills ${kills}, Cycle ${cycle}`);
+            if (coins !== null) infoParts.push(`Coins: ${coins}`);
+        } else {
+            if (levelNum !== null) infoParts.push(`Level ${levelNum}`);
+            if (enemyCurrent !== null && enemyTotal !== null) infoParts.push(`Enemy ${enemyCurrent}/${enemyTotal}`);
+            if (coins !== null) infoParts.push(`Coins: ${coins}`);
+        }
 
         if (infoParts.length > 0) {
-            const infoText = makeText(this, 0, -108, infoParts.join("  •  "), "clean", {
+            const infoText = makeText(this, 0, isEndless ? -88 : -108, infoParts.join("  •  "), "clean", {
                 fontSize: "13px",
                 color: colors.muted
             }).setOrigin(0.5);
@@ -91,7 +100,7 @@ export default class PauseScene extends Phaser.Scene {
         const btnW = 236;
         const btnH = 44;
         const gap = spacing.xs;
-        const startY = -58;
+        const startY = isEndless ? -40 : -58;
 
         const resumeBtn = makeButton(this, 0, startY, "Resume", {
             w: btnW,
@@ -100,12 +109,14 @@ export default class PauseScene extends Phaser.Scene {
             onClick: () => this.resumeGame()
         });
 
-        const restartBtn = makeButton(this, 0, startY + (btnH + gap), "Restart Level", {
-            w: btnW,
-            h: btnH,
-            variant: "secondary",
-            onClick: () => this.restartLevel(levelNum ?? 1)
-        });
+        const restartBtn = isEndless
+            ? null
+            : makeButton(this, 0, startY + (btnH + gap), "Restart Level", {
+                w: btnW,
+                h: btnH,
+                variant: "secondary",
+                onClick: () => this.restartLevel(levelNum ?? 1)
+            });
 
         const settingsView = this.add.container(0, 0);
         settingsView.setVisible(false);
@@ -113,7 +124,7 @@ export default class PauseScene extends Phaser.Scene {
 
         const settingsContent = this.add.container(0, -16);
         buildSettingsContent(this, settingsContent, panelW, 240);
-        const settingsBackBtn = makeButton(this, 0, 118, "Back", {
+        const settingsBackBtn = makeButton(this, 0, isEndless ? 98 : 118, "Back", {
             w: 140,
             h: 44,
             variant: "secondary",
@@ -124,7 +135,7 @@ export default class PauseScene extends Phaser.Scene {
         });
         settingsView.add([settingsContent, settingsBackBtn]);
 
-        const settingsBtn = makeButton(this, 0, startY + (btnH + gap) * 2, "Settings", {
+        const settingsBtn = makeButton(this, 0, startY + (btnH + gap) * (isEndless ? 1 : 2), "Settings", {
             w: btnW,
             h: btnH,
             variant: "secondary",
@@ -134,11 +145,11 @@ export default class PauseScene extends Phaser.Scene {
             }
         });
 
-        const quitY = startY + (btnH + gap) * 3;
+        const quitY = startY + (btnH + gap) * (isEndless ? 2 : 3);
         const quitConfirm = this.add.container(0, quitY);
         quitConfirm.setVisible(false);
 
-        const quitBtn = makeButton(this, 0, quitY, "Quit to Menu", {
+        const quitBtn = makeButton(this, 0, quitY, isEndless ? "Save & Quit" : "Quit to Menu", {
             w: btnW,
             h: btnH,
             variant: "danger",
@@ -148,7 +159,7 @@ export default class PauseScene extends Phaser.Scene {
             }
         });
 
-        const confirmPrompt = makeText(this, -118, 0, "Lose this fight?", "clean", {
+        const confirmPrompt = makeText(this, -118, 0, isEndless ? "Quit to menu?" : "Lose this fight?", "clean", {
             fontSize: "13px",
             color: colors.danger
         }).setOrigin(0, 0.5);
@@ -171,7 +182,10 @@ export default class PauseScene extends Phaser.Scene {
         });
 
         quitConfirm.add([confirmPrompt, confirmYes, confirmNo]);
-        mainView.add([resumeBtn, restartBtn, settingsBtn, quitBtn, quitConfirm]);
+        mainView.add(restartBtn
+            ? [resumeBtn, restartBtn, settingsBtn, quitBtn, quitConfirm]
+            : [resumeBtn, settingsBtn, quitBtn, quitConfirm]
+        );
 
         // Scale panel in 0.95 -> 1
         const reduceFlashing = Boolean(getSetting("reduceFlashing"));

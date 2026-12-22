@@ -5,6 +5,9 @@ import { makePanel, makeButton, makeTitle } from "../ui/uiKit.js";
 import { colors, hexToInt, makeText, refreshCleanTexts } from "../ui/theme.js";
 import { buildSettingsContent } from "../ui/settingsPanel.js";
 import { getLeaderboard, sendFeedback } from "../net/api.js";
+import { getCycleNumber } from "../data/endlessGenerator.js";
+import { loadEndlessSave } from "../data/endlessStorage.js";
+import { endlessSync } from "../net/endlessSync.js";
 
 export default class StartScene extends Phaser.Scene {
     constructor() {
@@ -410,13 +413,42 @@ export default class StartScene extends Phaser.Scene {
     openEndlessPopup() {
         this.openPopup({
             title: 'ENDLESS MODE',
-            width: 380,
-            height: 280,
-            buildContent: (content) => {
-                const statusMsg = makeText(this, 0, 94, '', 'clean', {
-                    fontSize: '14px',
-                    color: colors.highlight
+            width: 390,
+            height: 290,
+            buildContent: (content, _w, _h, { isAlive }) => {
+                const existingSave = loadEndlessSave();
+                let isStarting = false;
+
+                const statusMsg = makeText(this, 0, 96, '', 'clean', {
+                    fontSize: '13px',
+                    color: colors.highlight,
+                    align: 'center',
+                    wordWrap: { width: 330 }
                 }).setOrigin(0.5);
+
+                const mainView = this.add.container(0, 0);
+                const confirmView = this.add.container(0, 0).setVisible(false);
+
+                const beginNewRun = async () => {
+                    if (isStarting) return;
+                    isStarting = true;
+                    newGameBtn.setEnabled(false);
+                    continueBtn.setEnabled(false);
+                    confirmYesBtn.setEnabled(false);
+                    confirmNoBtn.setEnabled(false);
+                    confirmView.setVisible(false);
+                    mainView.setVisible(true);
+                    statusMsg.setColor(colors.muted).setText('Starting run...');
+
+                    const save = await endlessSync.startNewRun();
+                    if (!isAlive()) return;
+
+                    this.closePopup();
+                    this.scene.start('GameScene', {
+                        endless: true,
+                        save
+                    });
+                };
 
                 const newGameBtn = makeButton(this, 0, -24, 'New Game', {
                     w: 220,
@@ -424,7 +456,14 @@ export default class StartScene extends Phaser.Scene {
                     variant: 'primary',
                     fontSize: '16px',
                     onClick: () => {
-                        statusMsg.setText('Coming soon');
+                        if (isStarting) return;
+                        if (existingSave) {
+                            mainView.setVisible(false);
+                            confirmView.setVisible(true);
+                            statusMsg.setText('');
+                            return;
+                        }
+                        beginNewRun();
                     }
                 });
 
@@ -432,11 +471,59 @@ export default class StartScene extends Phaser.Scene {
                     w: 220,
                     h: 48,
                     variant: 'secondary',
-                    fontSize: '16px'
+                    fontSize: '16px',
+                    onClick: () => {
+                        if (isStarting || !existingSave) return;
+                        this.closePopup();
+                        this.scene.start('GameScene', {
+                            endless: true,
+                            save: existingSave
+                        });
+                    }
                 });
-                continueBtn.setEnabled(false);
+                continueBtn.setEnabled(Boolean(existingSave));
 
-                content.add([newGameBtn, continueBtn, statusMsg]);
+                mainView.add([newGameBtn, continueBtn]);
+
+                const savedKills = existingSave?.kills ?? 0;
+                const savedCycle = getCycleNumber(savedKills);
+                const confirmPrompt = makeText(
+                    this,
+                    0,
+                    -28,
+                    `Overwrite saved run?\n(Kills: ${savedKills}, Cycle: ${savedCycle})`,
+                    'clean',
+                    {
+                        fontSize: '14px',
+                        color: colors.text,
+                        align: 'center',
+                        lineSpacing: 4,
+                        wordWrap: { width: 320 }
+                    }
+                ).setOrigin(0.5);
+
+                const confirmYesBtn = makeButton(this, -74, 40, 'Overwrite', {
+                    w: 132,
+                    h: 46,
+                    variant: 'danger',
+                    fontSize: '15px',
+                    onClick: () => beginNewRun()
+                });
+
+                const confirmNoBtn = makeButton(this, 74, 40, 'Cancel', {
+                    w: 132,
+                    h: 46,
+                    variant: 'secondary',
+                    fontSize: '15px',
+                    onClick: () => {
+                        if (isStarting) return;
+                        confirmView.setVisible(false);
+                        mainView.setVisible(true);
+                    }
+                });
+
+                confirmView.add([confirmPrompt, confirmYesBtn, confirmNoBtn]);
+                content.add([mainView, confirmView, statusMsg]);
             }
         });
     }

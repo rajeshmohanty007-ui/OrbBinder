@@ -12,6 +12,8 @@ import { rollSpecialTurn, getNextMove } from "../data/logics/damageCalculator";
 import { getSetting } from "../ui/settings.js";
 import { colors, hexToInt, makeText, refreshCleanTexts } from "../ui/theme.js";
 import { makePanel } from "../ui/uiKit.js";
+import { getCycleNumber } from "../data/endlessGenerator.js";
+import { endlessSync } from "../net/endlessSync.js";
 
 const ELEMENT_COLORS = {
     fire: { hex: visuals.elementColors.fire, int: hexToInt(visuals.elementColors.fire), short: "F", icon: "icon_fire" },
@@ -31,8 +33,22 @@ export default class uiScene extends Phaser.Scene {
         super('uiScene');
     }
 
-    init(level) {
-        this.level = level;
+    init(data) {
+        if (data && typeof data === "object" && data.endless) {
+            this.isEndless = true;
+            this.level = null;
+            this.endlessKills = Number(data.kills ?? 0);
+            this.endlessCycle = Number(data.cycle ?? getCycleNumber(this.endlessKills));
+            this.initialCoins = Number.isFinite(Number(data.coins)) ? Number(data.coins) : balance.startingCoins;
+            this.endlessRanked = Boolean(data.ranked);
+        } else {
+            this.isEndless = false;
+            this.level = (data && typeof data === "object") ? data.level : data;
+            this.endlessKills = 0;
+            this.endlessCycle = 1;
+            this.initialCoins = balance.startingCoins;
+            this.endlessRanked = false;
+        }
     }
 
     get playerStatus() {
@@ -171,7 +187,9 @@ export default class uiScene extends Phaser.Scene {
             cursorRight -= 22;
         }
 
-        const labelText = `${enemy.name} ${waveCurrent}/${waveTotal}`;
+        const labelText = this.isEndless
+            ? `${enemy.name} #${(gameScene?.endlessKills ?? this.endlessKills ?? 0) + 1}`
+            : `${enemy.name} ${waveCurrent}/${waveTotal}`;
         this.enemyNameText = makeText(this, cursorRight, headerY, labelText, "clean", {
             fontSize: "13px",
             fontStyle: "bold",
@@ -453,6 +471,14 @@ export default class uiScene extends Phaser.Scene {
         if (this.centerBar) {
             this.centerBar.setPosition(L.centerX, L.centerY);
         }
+        if (this.endlessHudPanel) {
+            const leftGapX = Math.round(((L.pFrameX + L.pFrameW) + (L.centerX - L.centerW * 0.5)) * 0.5);
+            this.endlessHudPanel.setPosition(leftGapX, L.centerY);
+        }
+        if (this.unrankedHudPanel) {
+            const rightGapX = Math.round(((L.centerX + L.centerW * 0.5) + L.eFrameX) * 0.5);
+            this.unrankedHudPanel.setPosition(rightGapX, L.centerY);
+        }
         this.specialBanner?.setPosition(L.centerX, L.centerY + L.centerH * 0.5 + 4);
         this.dormantBadge?.setPosition(L.centerX, L.centerY + L.centerH * 0.5 + 32);
         this.heroFeed?.container?.setPosition(Math.round(L.W * 0.12), Math.round(L.H * 0.36));
@@ -585,7 +611,7 @@ export default class uiScene extends Phaser.Scene {
 
         const div = this.add.rectangle(-4, 0, 2, L.centerH - 16, hexToInt(colors.panelEdge), 0.4);
 
-        this.coinCount = balance.startingCoins;
+        this.coinCount = this.initialCoins;
         this.coin = this.add.image(14, 0, 'pauseCoin', 1).setOrigin(0.5).setDisplaySize(20, 20);
         this.coinText = makeText(this, 28, 0, String(this.coinCount), "pixel", {
             fontSize: "18px",
@@ -593,6 +619,53 @@ export default class uiScene extends Phaser.Scene {
         }).setOrigin(0, 0.5);
 
         this.centerBar.add([this.pause, pauseHit, div, this.coin, this.coinText]);
+
+        if (this.isEndless) {
+            const leftGapX = Math.round(((L.pFrameX + L.pFrameW) + (L.centerX - L.centerW * 0.5)) * 0.5);
+            const rightGapX = Math.round(((L.centerX + L.centerW * 0.5) + L.eFrameX) * 0.5);
+
+            this.endlessHudPanel = makePanel(this, leftGapX, L.centerY, 152, 34, { alpha: 0.94 }).setDepth(2);
+            this.endlessHudText = makeText(
+                this,
+                0,
+                0,
+                `Kills ${this.endlessKills}, Cycle ${this.endlessCycle}`,
+                "clean",
+                {
+                    fontSize: "12px",
+                    fontStyle: "bold",
+                    color: colors.highlight
+                }
+            ).setOrigin(0.5);
+            this.endlessHudPanel.add(this.endlessHudText);
+
+            this.unrankedHudPanel = makePanel(this, rightGapX, L.centerY, 146, 34, { alpha: 0.94 }).setDepth(2);
+            this.unrankedHudText = makeText(
+                this,
+                0,
+                0,
+                "Unranked (offline)",
+                "clean",
+                {
+                    fontSize: "11px",
+                    fontStyle: "bold",
+                    color: colors.muted
+                }
+            ).setOrigin(0.5);
+            this.unrankedHudPanel.add(this.unrankedHudText);
+            this.unrankedHudPanel.setVisible(!this.endlessRanked);
+        }
+
+        this.updateEndlessHUD = ({ kills, ranked } = {}) => {
+            if (!this.isEndless || !this.sys?.isActive()) return;
+            if (Number.isInteger(kills)) {
+                this.endlessKills = kills;
+                this.endlessCycle = getCycleNumber(kills);
+            }
+            this.endlessRanked = typeof ranked === "boolean" ? ranked : endlessSync.isRanked();
+            this.endlessHudText?.setText(`Kills ${this.endlessKills}, Cycle ${this.endlessCycle}`);
+            this.unrankedHudPanel?.setVisible(!this.endlessRanked);
+        };
 
         this.onPauseKey = () => this.openPauseMenu();
         this.input.keyboard?.on('keydown-ESC', this.onPauseKey);
@@ -664,17 +737,34 @@ export default class uiScene extends Phaser.Scene {
             if (this.isGameEnding || !this.sys?.isActive()) return;
             this.isGameEnding = true;
             this.beamUI?.disable();
+            if (this.isEndless) {
+                endlessSync.markRunEnded();
+            }
             this.time.delayedCall(1000, () => {
                 if (!this.sys?.isActive()) return;
                 this.scene.stop('GameScene');
-                this.scene.start('EndScene', {
-                    status: 'lose',
-                    level: this.level,
-                    turns: gameState.turnInLevel,
-                    coins: this.coinCount ?? 0,
-                    enemyElement: gameState.enemy?.element ?? null,
-                    legacy: { ...gameState.legacy }
-                });
+                if (this.isEndless) {
+                    this.scene.start('EndScene', {
+                        status: 'lose',
+                        endless: true,
+                        kills: this.endlessKills,
+                        cycle: this.endlessCycle,
+                        ranked: endlessSync.isRanked(),
+                        turns: gameState.turnInLevel,
+                        coins: this.coinCount ?? 0,
+                        enemyElement: gameState.enemy?.element ?? null,
+                        legacy: { ...gameState.legacy }
+                    });
+                } else {
+                    this.scene.start('EndScene', {
+                        status: 'lose',
+                        level: this.level,
+                        turns: gameState.turnInLevel,
+                        coins: this.coinCount ?? 0,
+                        enemyElement: gameState.enemy?.element ?? null,
+                        legacy: { ...gameState.legacy }
+                    });
+                }
             });
         };
 
@@ -683,11 +773,20 @@ export default class uiScene extends Phaser.Scene {
             this.beamUI?.updateLegacyIcons?.();
         };
 
+        this.onEndlessSyncUpdated = (status) => {
+            if (!this.isEndless || !this.sys?.isActive()) return;
+            this.updateEndlessHUD?.({ ranked: Boolean(status?.ranked) });
+        };
+
         gameState.on('enemy-updated', this.onEnemyUpdated);
         gameState.on('player-updated', this.onPlayerUpdated);
         gameState.on('last-stance-triggered', this.onLastStanceTriggered);
         gameState.on('player-dead', this.onPlayerDead);
         gameState.on('legacy-updated', this.onLegacyUpdated);
+        if (this.isEndless) {
+            endlessSync.on('sync-updated', this.onEndlessSyncUpdated);
+            endlessSync.on('run-unranked', this.onEndlessSyncUpdated);
+        }
 
         this.onScaleResize = () => {
             if (this.sys?.isActive()) {
@@ -713,6 +812,8 @@ export default class uiScene extends Phaser.Scene {
             gameState.off('last-stance-triggered', this.onLastStanceTriggered);
             gameState.off('player-dead', this.onPlayerDead);
             gameState.off('legacy-updated', this.onLegacyUpdated);
+            endlessSync.off('sync-updated', this.onEndlessSyncUpdated);
+            endlessSync.off('run-unranked', this.onEndlessSyncUpdated);
             this.input.keyboard?.off('keydown-ESC', this.onPauseKey);
             this.input.keyboard?.off('keydown-P', this.onPauseKey);
             if (this.onEmptySpaceTap) {

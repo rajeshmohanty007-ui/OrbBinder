@@ -6,6 +6,9 @@ import { recordResult } from "../ui/records.js";
 import { getLevel, levels } from "../data/levelLoader.js";
 import { gameState } from "../data/gameState.js";
 import balance from "../data/balance.json";
+import { getCycleNumber } from "../data/endlessGenerator.js";
+import { deleteEndlessSave } from "../data/endlessStorage.js";
+import { endlessSync, NICKNAME_RE } from "../net/endlessSync.js";
 
 const STAR_2_HP_PCT = 35;
 const STAR_3_HP_PCT = 70;
@@ -72,6 +75,11 @@ export default class EndScene extends Phaser.Scene {
     }
 
     create() {
+        if (this.endStats?.endless) {
+            this.createEndlessGameOver();
+            return;
+        }
+
         const isWin = this.end === "win";
         const reduceFlashing = Boolean(getSetting("reduceFlashing"));
 
@@ -442,6 +450,460 @@ export default class EndScene extends Phaser.Scene {
             if (!animFinished) {
                 completeIntro();
             }
+        });
+    }
+
+    createEndlessGameOver() {
+        deleteEndlessSave();
+        const syncBefore = endlessSync.getStatus();
+        if (syncBefore.mode === "active") {
+            endlessSync.markRunEnded();
+        }
+
+        const reduceFlashing = Boolean(getSetting("reduceFlashing"));
+        const kills = Math.max(0, Number(this.endStats.kills ?? syncBefore.kills ?? 0));
+        const cycle = Number(this.endStats.cycle ?? getCycleNumber(kills));
+        const syncNow = endlessSync.getStatus();
+        const canSubmitInitially = Boolean(syncNow.ranked && syncNow.runId && kills > 0);
+
+        const shade = this.add.rectangle(480, 270, 960, 540, 0x070910, 0).setDepth(1);
+        const panelW = 540;
+        const panelH = canSubmitInitially ? 380 : 280;
+        const panel = makePanel(this, 480, 270, panelW, panelH).setDepth(10);
+
+        const titleY = -panelH / 2 + 14;
+        const title = makeTitle(this, 0, titleY, "GAME OVER", {
+            w: 320,
+            h: 60,
+            color: colors.muted
+        });
+        panel.add(title);
+
+        const dangerLine = this.add.rectangle(0, titleY + 38, 220, 2, hexToInt(colors.danger), 0.85);
+        panel.add(dangerLine);
+
+        if (this.textures.exists("divider")) {
+            const div = this.add.image(0, -panelH / 2 + 64, "divider").setOrigin(0.5);
+            div.setDisplaySize(320, 20);
+            div.setTint(0x7c869c);
+            panel.add(div);
+        }
+
+        const cleanups = [];
+        const isSceneAlive = () => Boolean(this.sys?.isActive());
+
+        let isStartingNewRun = false;
+        const btnY = panelH / 2 - 44;
+        const newRunBtn = makeButton(this, -96, btnY, "New Run", {
+            w: 164,
+            h: 48,
+            variant: "primary",
+            onClick: async () => {
+                if (isStartingNewRun) return;
+                isStartingNewRun = true;
+                newRunBtn.setEnabled(false);
+                menuBtn.setEnabled(false);
+                submitSeq += 1;
+                destroyInput();
+                statusMsg?.setColor(colors.muted).setText("Starting new run...");
+
+                const save = await endlessSync.startNewRun();
+                if (!isSceneAlive()) return;
+                this.scene.stop("GameScene");
+                this.scene.stop("uiScene");
+                this.scene.start("GameScene", { endless: true, save });
+            }
+        });
+
+        const menuBtn = makeButton(this, 96, btnY, "Main Menu", {
+            w: 164,
+            h: 48,
+            variant: "secondary",
+            onClick: () => {
+                if (isStartingNewRun) return;
+                submitSeq += 1;
+                destroyInput();
+                this.goToStart();
+            }
+        });
+
+        const navButtons = [newRunBtn, menuBtn];
+        navButtons.forEach((b) => {
+            b.setEnabled(false);
+            panel.add(b);
+        });
+
+        let submitSeq = 0;
+        let statusMsg = null;
+        let destroyInput = () => {};
+        let onIntroReady = () => {};
+
+        if (canSubmitInitially) {
+            const statsLabel = this.add.text(0, -96, `Kills: ${kills}  •  Cycle: ${cycle}`, {
+                ...textStyles.LABEL,
+                fontSize: "18px",
+                color: colors.highlight
+            }).setOrigin(0.5);
+
+            const promptLabel = this.add.text(0, -64, "Enter nickname to submit score", {
+                ...textStyles.SMALL,
+                fontSize: "13px",
+                color: colors.muted
+            }).setOrigin(0.5);
+
+            const boxW = 280;
+            const boxH = 38;
+            const boxCenterY = -26;
+            const boxGameX = 480 - boxW / 2;
+            const boxGameY = (270 + boxCenterY) - boxH / 2;
+
+            const fieldFrame = this.add.rectangle(0, boxCenterY, boxW + 4, boxH + 4, 0x090d16, 0.95);
+            fieldFrame.setStrokeStyle(2, hexToInt(colors.panelEdge), 0.7);
+
+            statusMsg = this.add.text(0, 12, "", {
+                ...textStyles.SMALL,
+                fontSize: "13px",
+                color: colors.muted,
+                align: "center",
+                wordWrap: { width: panelW - 48 }
+            }).setOrigin(0.5);
+
+            let flowState = "idle"; // idle | syncing | submitted | failed | skipped
+            let lastError = "";
+            let inputRemoved = false;
+
+            const input = document.createElement("input");
+            input.type = "text";
+            input.maxLength = 16;
+            input.placeholder = "Nickname (3-16 chars)";
+            input.setAttribute("aria-label", "Nickname");
+            Object.assign(input.style, {
+                position: "fixed",
+                boxSizing: "border-box",
+                outline: "none",
+                backgroundColor: "#090d16",
+                color: colors.text,
+                border: `2px solid ${colors.panelEdge}`,
+                borderRadius: "4px",
+                fontFamily: "Inter, 'Segoe UI', Roboto, Arial, sans-serif",
+                textAlign: "center",
+                zIndex: "1000",
+                margin: "0",
+                display: "none"
+            });
+            document.body.appendChild(input);
+
+            const alignInput = () => {
+                const canvas = this.sys?.game?.canvas;
+                if (!canvas || !input.isConnected) return;
+                const rect = canvas.getBoundingClientRect();
+                if (rect.width <= 0 || rect.height <= 0) return;
+                const scaleX = rect.width / 960;
+                const scaleY = rect.height / 540;
+                input.style.left = `${rect.left + boxGameX * scaleX}px`;
+                input.style.top = `${rect.top + boxGameY * scaleY}px`;
+                input.style.width = `${boxW * scaleX}px`;
+                input.style.height = `${boxH * scaleY}px`;
+                input.style.fontSize = `${Math.max(12, Math.round(15 * scaleY))}px`;
+                input.style.padding = `${Math.max(2, Math.round(4 * scaleY))}px ${Math.max(6, Math.round(8 * scaleX))}px`;
+            };
+            const alignAfterFrame = () => requestAnimationFrame(alignInput);
+
+            let prevKbEnabled = null;
+            const setPhaserKeyboardBlocked = (block) => {
+                const mgr = this.input?.keyboard?.manager;
+                if (!mgr) return;
+                if (block) {
+                    if (prevKbEnabled === null) {
+                        prevKbEnabled = mgr.enabled;
+                    }
+                    mgr.enabled = false;
+                } else if (prevKbEnabled !== null) {
+                    mgr.enabled = prevKbEnabled;
+                    prevKbEnabled = null;
+                }
+            };
+
+            destroyInput = () => {
+                if (inputRemoved) return;
+                inputRemoved = true;
+                setPhaserKeyboardBlocked(false);
+                input.removeEventListener("focus", onFocus);
+                input.removeEventListener("blur", onBlur);
+                input.removeEventListener("keydown", onKeyDown);
+                input.removeEventListener("keyup", onKeyUp);
+                input.removeEventListener("input", onInput);
+                this.scale.off("resize", alignAfterFrame);
+                window.removeEventListener("resize", alignAfterFrame);
+                window.removeEventListener("orientationchange", alignAfterFrame);
+                window.visualViewport?.removeEventListener("resize", alignAfterFrame);
+                window.visualViewport?.removeEventListener("scroll", alignAfterFrame);
+                input.remove();
+            };
+
+            const actionY = 62;
+            const submitBtn = makeButton(this, -72, actionY, "Submit", {
+                w: 130,
+                h: 44,
+                variant: "primary",
+                fontSize: "15px",
+                onClick: () => startSubmit()
+            });
+
+            const retryBtn = makeButton(this, -72, actionY, "Retry", {
+                w: 130,
+                h: 44,
+                variant: "primary",
+                fontSize: "15px",
+                onClick: () => startSubmit()
+            }).setVisible(false);
+
+            const skipBtn = makeButton(this, 72, actionY, "Skip", {
+                w: 120,
+                h: 44,
+                variant: "secondary",
+                fontSize: "15px",
+                onClick: () => {
+                    if (flowState === "submitted" || flowState === "skipped" || isStartingNewRun) return;
+                    submitSeq += 1;
+                    flowState = "skipped";
+                    endlessSync.skipPendingSubmission();
+                    destroyInput();
+                    fieldFrame.setVisible(false);
+                    promptLabel.setVisible(false);
+                    submitBtn.setVisible(false);
+                    retryBtn.setVisible(false);
+                    skipBtn.setVisible(false);
+                    updateUI();
+                }
+            });
+
+            const updateUI = () => {
+                if (!isSceneAlive() || isStartingNewRun) return;
+                const sync = endlessSync.getStatus();
+                const trimmed = input.value.trim();
+                const isValidNick = NICKNAME_RE.test(trimmed);
+
+                if (flowState !== "submitted" && flowState !== "skipped" && !sync.ranked) {
+                    flowState = "unranked";
+                    destroyInput();
+                    fieldFrame.setVisible(false);
+                    promptLabel.setVisible(false);
+                    submitBtn.setVisible(false);
+                    retryBtn.setVisible(false);
+                    skipBtn.setVisible(false);
+                    statusMsg.setColor(colors.danger).setText("Run became unranked (could not verify kills).");
+                    return;
+                }
+
+                if (flowState === "idle") {
+                    input.disabled = false;
+                    submitBtn.setVisible(true).setEnabled(animFinished && isValidNick);
+                    retryBtn.setVisible(false);
+                    skipBtn.setVisible(true).setEnabled(animFinished);
+                    if (input.value.length === 0) {
+                        statusMsg.setColor(colors.muted).setText(
+                            sync.confirmedKills < kills
+                                ? `3-16 chars (letters, digits, space, _ or -) • Syncing ${sync.confirmedKills}/${kills}`
+                                : "3-16 chars: letters, digits, space, _ or -"
+                        );
+                    } else if (!isValidNick) {
+                        statusMsg.setColor(colors.danger).setText("Use 3-16 chars: letters, digits, space, _ or -");
+                    } else {
+                        statusMsg.setColor(colors.muted).setText(
+                            sync.confirmedKills < kills
+                                ? `Ready • Syncing kills (${sync.confirmedKills}/${kills})...`
+                                : "Ready to submit"
+                        );
+                    }
+                } else if (flowState === "syncing") {
+                    input.disabled = true;
+                    submitBtn.setVisible(true).setEnabled(false);
+                    retryBtn.setVisible(false);
+                    skipBtn.setVisible(true).setEnabled(true);
+                    statusMsg.setColor(colors.highlight).setText(
+                        sync.confirmedKills < kills
+                            ? `Syncing kills (${sync.confirmedKills}/${kills})...`
+                            : "Submitting score..."
+                    );
+                } else if (flowState === "submitted") {
+                    destroyInput();
+                    fieldFrame.setVisible(false);
+                    promptLabel.setVisible(false);
+                    submitBtn.setVisible(false);
+                    retryBtn.setVisible(false);
+                    skipBtn.setVisible(false);
+                    statusMsg.setColor(colors.success).setText("Score submitted!");
+                } else if (flowState === "failed") {
+                    input.disabled = false;
+                    submitBtn.setVisible(false);
+                    retryBtn.setVisible(true).setEnabled(isValidNick);
+                    skipBtn.setVisible(true).setEnabled(true);
+                    statusMsg.setColor(colors.danger).setText(lastError || "Submission failed. Please retry.");
+                } else if (flowState === "skipped") {
+                    statusMsg.setColor(colors.muted).setText("Score submission skipped");
+                }
+            };
+
+            const startSubmit = async () => {
+                if (flowState === "syncing" || flowState === "submitted" || flowState === "skipped" || isStartingNewRun) {
+                    return;
+                }
+                const trimmed = input.value.trim();
+                if (!NICKNAME_RE.test(trimmed)) {
+                    updateUI();
+                    return;
+                }
+
+                const mySeq = ++submitSeq;
+                flowState = "syncing";
+                lastError = "";
+                updateUI();
+
+                const res = await endlessSync.submitRunScore(trimmed);
+                if (!isSceneAlive() || mySeq !== submitSeq) return;
+
+                if (res.ok) {
+                    flowState = "submitted";
+                    updateUI();
+                    return;
+                }
+
+                if (res.unranked) {
+                    updateUI();
+                    return;
+                }
+
+                flowState = "failed";
+                lastError = res.error || "Submission failed. Please retry.";
+                updateUI();
+            };
+
+            const onFocus = () => setPhaserKeyboardBlocked(true);
+            const onBlur = () => setPhaserKeyboardBlocked(false);
+            const onKeyDown = (e) => {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    startSubmit();
+                    return;
+                }
+                e.stopPropagation();
+            };
+            const onKeyUp = (e) => {
+                e.stopPropagation();
+            };
+            const onInput = () => {
+                if (input.value.length > 16) {
+                    input.value = input.value.slice(0, 16);
+                }
+                updateUI();
+            };
+
+            input.addEventListener("focus", onFocus);
+            input.addEventListener("blur", onBlur);
+            input.addEventListener("keydown", onKeyDown);
+            input.addEventListener("keyup", onKeyUp);
+            input.addEventListener("input", onInput);
+
+            this.scale.on("resize", alignAfterFrame);
+            window.addEventListener("resize", alignAfterFrame);
+            window.addEventListener("orientationchange", alignAfterFrame);
+            window.visualViewport?.addEventListener("resize", alignAfterFrame);
+            window.visualViewport?.addEventListener("scroll", alignAfterFrame);
+
+            const onSyncEvent = () => updateUI();
+            endlessSync.on("sync-updated", onSyncEvent);
+            endlessSync.on("sync-idle", onSyncEvent);
+            endlessSync.on("run-unranked", onSyncEvent);
+
+            cleanups.push(() => {
+                endlessSync.off("sync-updated", onSyncEvent);
+                endlessSync.off("sync-idle", onSyncEvent);
+                endlessSync.off("run-unranked", onSyncEvent);
+                destroyInput();
+            });
+
+            panel.add([statsLabel, promptLabel, fieldFrame, statusMsg, submitBtn, retryBtn, skipBtn]);
+
+            onIntroReady = () => {
+                if (!inputRemoved && flowState !== "submitted" && flowState !== "skipped" && flowState !== "unranked") {
+                    input.style.display = "block";
+                    alignInput();
+                }
+                updateUI();
+            };
+            updateUI();
+        } else {
+            const statsLabel = this.add.text(0, -34, `Kills: ${kills}  •  Cycle: ${cycle}`, {
+                ...textStyles.LABEL,
+                fontSize: "20px",
+                color: colors.highlight
+            }).setOrigin(0.5);
+
+            const subText = !syncNow.ranked
+                ? "Unranked (offline)"
+                : "Defeat 1+ enemy in a ranked run to submit a score.";
+            statusMsg = this.add.text(0, 6, subText, {
+                ...textStyles.SMALL,
+                fontSize: "14px",
+                color: colors.muted,
+                align: "center",
+                wordWrap: { width: panelW - spacing.xl }
+            }).setOrigin(0.5);
+
+            panel.add([statsLabel, statusMsg]);
+        }
+
+        let animFinished = false;
+        panel.setAlpha(0);
+        if (!reduceFlashing) {
+            panel.setScale(0.95);
+        }
+
+        const introTweens = [
+            this.tweens.add({
+                targets: shade,
+                alpha: 0.72,
+                duration: 250,
+                ease: "Sine.easeOut"
+            }),
+            this.tweens.add({
+                targets: panel,
+                alpha: 1,
+                scale: 1,
+                duration: reduceFlashing ? 240 : 300,
+                ease: reduceFlashing ? "Sine.easeOut" : "Back.easeOut"
+            })
+        ];
+
+        const completeIntro = () => {
+            if (animFinished) return;
+            animFinished = true;
+            introTweens.forEach((tw) => tw?.stop?.());
+            introTimer?.remove?.(false);
+            shade.setAlpha(0.72);
+            panel.setAlpha(1).setScale(1);
+            navButtons.forEach((b) => b.setEnabled(true));
+            onIntroReady();
+        };
+
+        const introTimer = this.time.delayedCall(320, () => completeIntro());
+        this.input.once("pointerdown", () => {
+            if (!animFinished) {
+                completeIntro();
+            }
+        });
+
+        this.events.once("shutdown", () => {
+            submitSeq += 1;
+            cleanups.forEach((fn) => {
+                try {
+                    fn();
+                } catch {
+                    // Ignore cleanup errors
+                }
+            });
         });
     }
 }

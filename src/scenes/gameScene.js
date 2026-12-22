@@ -14,21 +14,41 @@ import { ENEMY_ELEMENTS, getEnemyVisual } from "../utils/enemyVisual";
 import enemyAnims from "../data/enemyAnims.json";
 import VariantFx from "../vfx/variantFx";
 import level1 from "../data/levels/level1.json";
+import { generateEndlessEnemy, generateLocalSeed, getCycleNumber } from "../data/endlessGenerator";
+import { endlessSync } from "../net/endlessSync";
 
 export default class GameScene extends Phaser.Scene {
     constructor() {
         super('GameScene');
     }
     init(data) {
-        if (Array.isArray(data)) {
-            this.enemyList = data;
-            this.levelNumber = 1;
-        } else if (data && data.levelData) {
-            this.enemyList = data.levelData;
-            this.levelNumber = data.level ?? 1;
+        if (data && data.endless) {
+            this.isEndless = true;
+            this.endlessSave = data.save || null;
+            this.endlessSeed = this.endlessSave?.seed ?? generateLocalSeed();
+            this.endlessStartKills = this.endlessSave?.kills ?? 0;
+            this.endlessKills = this.endlessStartKills;
+            this.enemyList = [
+                generateEndlessEnemy(this.endlessSeed, this.endlessKills),
+                generateEndlessEnemy(this.endlessSeed, this.endlessKills + 1)
+            ];
+            this.levelNumber = null;
         } else {
-            this.enemyList = null;
-            this.levelNumber = 1;
+            this.isEndless = false;
+            this.endlessSave = null;
+            this.endlessSeed = null;
+            this.endlessStartKills = 0;
+            this.endlessKills = 0;
+            if (Array.isArray(data)) {
+                this.enemyList = data;
+                this.levelNumber = 1;
+            } else if (data && data.levelData) {
+                this.enemyList = data.levelData;
+                this.levelNumber = data.level ?? 1;
+            } else {
+                this.enemyList = null;
+                this.levelNumber = 1;
+            }
         }
         this.enemyIndex = 0;
     }
@@ -282,22 +302,61 @@ export default class GameScene extends Phaser.Scene {
         this.physics.add.collider(this.hero, this.groundGroup);
 
         //Camera & Objects Setup
+        this.plantObjects = [];
         this.cameraSystem = new CameraSystem(this);
         this.objectsConstruct(this.index);
         this.particles.AmbientParticles();
-        //Launching UI
-        this.scene.launch('uiScene', this.levelNumber);
-        this.scene.bringToTop('uiScene');
 
-        //Enemy Rendering
-        if (!this.enemyList || !this.enemyList.length) {
-            this.enemyList = level1;
+        //Enemy & State Setup
+        if (this.isEndless) {
+            if (this.endlessSave) {
+                endlessSync.attachActiveSave(this.endlessSave);
+            }
+            gameState.reset();
+            if (this.endlessSave) {
+                gameState.turnInLevel = this.endlessSave.turnInLevel ?? 0;
+                gameState.legacy = {
+                    fire: 0,
+                    water: 0,
+                    wind: 0,
+                    earth: 0,
+                    ...(this.endlessSave.legacy || {})
+                };
+                gameState.dormantElement = this.endlessSave.dormantElement ?? null;
+                gameState.nextDormantElement = this.endlessSave.nextDormantElement ?? null;
+                gameState.player.maxHP = this.endlessSave.player.maxHP;
+                gameState.player.health = this.endlessSave.player.health;
+                gameState.player.maxShield = this.endlessSave.player.maxShield;
+                gameState.player.shield = this.endlessSave.player.shield;
+                gameState.player.stanceUsed = Boolean(this.endlessSave.player.stanceUsed);
+                gameState.player.stanceCounter = this.endlessSave.player.stanceCounter ?? 0;
+            }
+            this.enemyIndex = 0;
+            this.ensureEndlessEnemiesReady();
+            const nextEnemy = this.enemyList[this.enemyIndex + 1];
+            gameState.setEnemy(this.enemyList[this.enemyIndex], nextEnemy?.element ?? null);
+
+            this.scene.launch('uiScene', {
+                endless: true,
+                kills: this.endlessKills,
+                cycle: getCycleNumber(this.endlessKills),
+                coins: this.endlessSave?.coins,
+                ranked: endlessSync.isRanked()
+            });
+            this.scene.bringToTop('uiScene');
+        } else {
+            this.scene.launch('uiScene', this.levelNumber);
+            this.scene.bringToTop('uiScene');
+
+            if (!this.enemyList || !this.enemyList.length) {
+                this.enemyList = level1;
+            }
+            validateLevelElements(this.enemyList, this.levelNumber);
+            this.enemyIndex = 0;
+            gameState.reset();
+            const nextEnemy = this.enemyList[this.enemyIndex + 1];
+            gameState.setEnemy(this.enemyList[this.enemyIndex], nextEnemy?.element ?? null);
         }
-        validateLevelElements(this.enemyList, this.levelNumber);
-        this.enemyIndex = 0;
-        gameState.reset();
-        const nextEnemy = this.enemyList[this.enemyIndex + 1];
-        gameState.setEnemy(this.enemyList[this.enemyIndex], nextEnemy?.element ?? null);
         this.spawnEnemySprite(1920);
 
         //Camera Setup
@@ -435,7 +494,18 @@ export default class GameScene extends Phaser.Scene {
             this.particles.stopBurn(true);
             this.particles.stopPoison(true);
             this.parallax?.destroy();
+            if (Array.isArray(this.plantObjects)) {
+                this.plantObjects.forEach(p => p?.destroy?.());
+                this.plantObjects = [];
+            }
         });
+    }
+    ensureEndlessEnemiesReady() {
+        if (!this.isEndless) return;
+        while (this.enemyList.length <= this.enemyIndex + 1) {
+            const nextFightIndex = this.endlessStartKills + this.enemyList.length;
+            this.enemyList.push(generateEndlessEnemy(this.endlessSeed, nextFightIndex));
+        }
     }
     getFeetScreenY() {
         const cam = this.cameras?.main;
@@ -473,7 +543,9 @@ export default class GameScene extends Phaser.Scene {
     reconstruction(index) {
 
         this.enemyIndex++;
-        if (this.enemyIndex >= this.enemyList.length) {
+        if (this.isEndless) {
+            this.ensureEndlessEnemiesReady();
+        } else if (this.enemyIndex >= this.enemyList.length) {
             const ui = this.scene.get('uiScene');
             const coinsLeft = ui?.coinCount ?? 0;
             this.scene.stop('uiScene');
@@ -534,6 +606,21 @@ export default class GameScene extends Phaser.Scene {
         this.physics.world.setBounds(960 * index, 0, 2880, 540);
         this.cameraSystem?.setBounds(960 * index, 0, 2880, 540);
         this.parallax?.syncWave(index);
+
+        const cullBeforeX = 960 * index - 160;
+        if (Array.isArray(this.plantObjects) && this.plantObjects.length > 0) {
+            const kept = [];
+            for (const obj of this.plantObjects) {
+                if (!obj || !obj.scene) continue;
+                if (obj.x < cullBeforeX) {
+                    obj.destroy();
+                } else {
+                    kept.push(obj);
+                }
+            }
+            this.plantObjects = kept;
+        }
+
         let n = 0;
 
         for (let i = 1; n < 2000; i++) {
@@ -549,6 +636,7 @@ export default class GameScene extends Phaser.Scene {
             plantBot.setScale(2);
             plantBot.setDepth(1);
 
+            this.plantObjects?.push(plant, plantBot);
         }
 
 

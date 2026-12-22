@@ -1,5 +1,4 @@
 import Phaser from "phaser";
-import InputManager from "../controls/InputManager";
 import Particles from "../vfx/Particles";
 import EnemyReact from "./EnemyReact";
 import CameraSystem from "../systems/cameraSystem";
@@ -51,6 +50,7 @@ export default class GameScene extends Phaser.Scene {
             }
         }
         this.enemyIndex = 0;
+        this.activePlayMs = 0;
     }
     async beamFire(beam) {
         const currentBeam = beam || this.scene.get('uiScene')?.beamUI?.beam;
@@ -364,7 +364,6 @@ export default class GameScene extends Phaser.Scene {
         this.cameraSystem.setup(this.hero, worldWidth, worldHeight);
 
         this.pauseState = false;
-        this.controls = new InputManager(this);
 
         //UI Scene Events
         const uiScene = this.scene.get('uiScene');
@@ -553,6 +552,7 @@ export default class GameScene extends Phaser.Scene {
                 status: 'win',
                 level: this.levelNumber,
                 turns: gameState.turnInLevel,
+                timeMs: Math.round(this.activePlayMs),
                 hp: gameState.player.health,
                 maxHP: gameState.player.maxHP,
                 coins: coinsLeft,
@@ -642,6 +642,9 @@ export default class GameScene extends Phaser.Scene {
 
     }
     update(time, delta) {
+        if (Number.isFinite(delta) && delta > 0) {
+            this.activePlayMs += delta;
+        }
         this.parallax?.update(delta);
         this.particles?.update();
         this.checkEnemyStatusVFX();
@@ -663,28 +666,19 @@ export default class GameScene extends Phaser.Scene {
         }
 
         if (this.pauseState) return;
-        if (this.controls.isMovingRight) {
+        if (this.enemySprite?.active && gameState.player.health > 0) {
             if (this.heroState !== 'runR') {
                 this.hero.setFlipX(false);
                 this.hero.play('sprint-right', true);
                 this.heroState = 'runR';
             }
             this.hero.setVelocityX(300);
-        }
-        else if (this.controls.isMovingLeft) {
-            if (this.heroState !== 'runL') {
-                this.hero.setFlipX(true);
-                this.hero.play('sprint-right', true);
-                this.heroState = 'runL'
-            }
-            this.hero.setVelocityX(-300);
-        }
-        else {
+        } else {
             this.hero.setVelocityX(0);
             if (this.heroState !== 'idle') {
                 this.hero.setFlipX(false);
                 this.hero.play('idle', true);
-                this.heroState = 'idle'
+                this.heroState = 'idle';
             }
         }
         this.registry.set('hero-position', {

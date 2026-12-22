@@ -1,5 +1,5 @@
 import { delay } from "../utils/delay";
-import { textStyles } from "../ui/theme.js";
+import { makeText } from "../ui/theme.js";
 
 export default class FeedText {
     constructor(scene, x, y) {
@@ -11,8 +11,8 @@ export default class FeedText {
 
     async showFeed(textValue, color) {
         const offset = this.container.getAll().length * 22;
-        const text = this.scene.add.text(0, offset, textValue, {
-            ...textStyles.LABEL,
+        const text = makeText(this.scene, 0, offset, textValue, "number", {
+            fontSize: "16px",
             color
         });
         this.container.add(text);

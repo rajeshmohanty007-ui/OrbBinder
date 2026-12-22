@@ -1,5 +1,6 @@
 import { colors, hexToInt } from "../ui/theme.js";
 import { ResourceBar } from "./Healthbar.js";
+import { isTouch } from "../utils/device.js";
 
 export default class SPbar extends ResourceBar {
     constructor(scene, x, y, width, height, maxSP, opts = {}) {
@@ -9,7 +10,7 @@ export default class SPbar extends ResourceBar {
             borderColor: hexToInt(colors.panelEdge),
             showText: opts.showText ?? true,
             showMax: false,
-            fontSize: Math.max(9, Math.min(11, Math.round(height * 0.78))),
+            fontSize: Math.max(isTouch ? 13 : 9, Math.min(isTouch ? 13 : 11, Math.round(height * 0.78))),
             ...opts
         });
     }

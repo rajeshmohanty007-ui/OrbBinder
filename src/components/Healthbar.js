@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { colors, hexToInt, makeText } from "../ui/theme.js";
+import { isTouch } from "../utils/device.js";
 
 /**
  * Shared resource bar component for HP and SP (player & enemy).
@@ -22,12 +23,12 @@ export class ResourceBar {
         this.mirror = Boolean(opts.mirror);
         this.showText = opts.showText !== false;
         this.showMax = Boolean(opts.showMax);
-        this.fontSize = opts.fontSize ?? Math.max(10, Math.min(14, Math.round(height * 0.68)));
+        this.fontSize = opts.fontSize ?? Math.max(isTouch ? 13 : 10, Math.min(14, Math.round(height * 0.68)));
 
         this.graphics = scene.add.graphics();
         this.labelText = null;
         if (this.showText) {
-            this.labelText = makeText(scene, x + width / 2, y + height / 2, "", "pixel", {
+            this.labelText = makeText(scene, x + width / 2, y + height / 2, "", "number", {
                 fontSize: `${this.fontSize}px`,
                 fontStyle: "bold",
                 color: colors.text,

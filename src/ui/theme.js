@@ -68,6 +68,14 @@ export const textStyles = {
         color: colors.text,
         stroke: "#090d16",
         strokeThickness: 2
+    },
+    NUMBER: {
+        fontFamily: CLEAN_FONT_FAMILY,
+        fontSize: "14px",
+        fontStyle: "bold",
+        color: colors.text,
+        stroke: "#090d16",
+        strokeThickness: 3
     }
 };
 
@@ -106,25 +114,26 @@ export function configureCleanText(scene, textObj) {
 }
 
 /**
- * Shared HUD text factory supporting two styles:
- * - "pixel": Pixelify Sans for big headlines (HP/SP, coins, FIRE, CHARGE, PAUSED)
+ * Shared HUD text factory supporting three styles:
+ * - "pixel": Pixelify Sans for titles, buttons, and labels
  * - "clean": System sans stack with crisp DPR/Scale resolution and linear filtering
+ * - "number": Bold system sans stack with the same crisp DPR/Scale resolution, linear filtering, and resize tracking
  * @param {Phaser.Scene} scene
  * @param {number} x
  * @param {number} y
  * @param {string} content
- * @param {"pixel"|"clean"} [variant]
+ * @param {"pixel"|"clean"|"number"} [variant]
  * @param {object} [styleOverrides]
  */
 export function makeText(scene, x, y, content, variant = "clean", styleOverrides = {}) {
     const baseStyle = variant === "pixel"
         ? textStyles.LABEL
-        : textStyles.CLEAN;
+        : (variant === "number" ? textStyles.NUMBER : textStyles.CLEAN);
     const merged = { ...baseStyle, ...styleOverrides };
     const textObj = scene.add.text(x, y, content, merged);
     textObj.setData?.("textVariant", variant);
 
-    if (variant === "clean") {
+    if (variant === "clean" || variant === "number") {
         configureCleanText(scene, textObj);
         if (!scene._cleanTexts) {
             scene._cleanTexts = new Set();

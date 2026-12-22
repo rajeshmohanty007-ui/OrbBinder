@@ -8,6 +8,8 @@ import { getLeaderboard, sendFeedback } from "../net/api.js";
 import { getCycleNumber } from "../data/endlessGenerator.js";
 import { loadEndlessSave } from "../data/endlessStorage.js";
 import { endlessSync } from "../net/endlessSync.js";
+import { isTouch } from "../utils/device.js";
+import { getRecords } from "../ui/records.js";
 
 export default class StartScene extends Phaser.Scene {
     constructor() {
@@ -254,9 +256,9 @@ export default class StartScene extends Phaser.Scene {
 
         const menuX = 480;
 
-        const startBtn = makeButton(this, menuX, 152, 'Start Game', {
+        const startBtn = makeButton(this, menuX, 128, 'Start Game', {
             w: 256,
-            h: 60,
+            h: 54,
             variant: 'primary',
             fontSize: '20px',
             onClick: () => {
@@ -281,9 +283,9 @@ export default class StartScene extends Phaser.Scene {
             }
         }).setDepth(10);
 
-        const endlessBtn = makeButton(this, menuX, 220, 'Endless Mode', {
+        const endlessBtn = makeButton(this, menuX, 190, 'Endless Mode', {
             w: 224,
-            h: 48,
+            h: 44,
             variant: 'secondary',
             fontSize: '16px',
             onClick: () => {
@@ -291,9 +293,9 @@ export default class StartScene extends Phaser.Scene {
             }
         }).setDepth(10);
 
-        const howToBtn = makeButton(this, menuX, 276, 'How to Play', {
+        const howToBtn = makeButton(this, menuX, 242, 'How to Play', {
             w: 224,
-            h: 48,
+            h: 44,
             variant: 'secondary',
             fontSize: '16px',
             onClick: () => {
@@ -301,9 +303,19 @@ export default class StartScene extends Phaser.Scene {
             }
         }).setDepth(10);
 
-        const settingsBtn = makeButton(this, menuX, 332, 'Settings', {
+        const recordsBtn = makeButton(this, menuX, 294, 'Records', {
             w: 224,
-            h: 48,
+            h: 44,
+            variant: 'secondary',
+            fontSize: '16px',
+            onClick: () => {
+                if (!this.isTransitioning) this.openRecordsPopup();
+            }
+        }).setDepth(10);
+
+        const settingsBtn = makeButton(this, menuX, 346, 'Settings', {
+            w: 224,
+            h: 44,
             variant: 'secondary',
             fontSize: '16px',
             onClick: () => {
@@ -311,9 +323,9 @@ export default class StartScene extends Phaser.Scene {
             }
         }).setDepth(10);
 
-        const leaderboardBtn = makeButton(this, menuX, 388, 'Leaderboard', {
+        const leaderboardBtn = makeButton(this, menuX, 398, 'Leaderboard', {
             w: 224,
-            h: 48,
+            h: 44,
             variant: 'secondary',
             fontSize: '16px',
             onClick: () => {
@@ -321,9 +333,9 @@ export default class StartScene extends Phaser.Scene {
             }
         }).setDepth(10);
 
-        const feedbackBtn = makeButton(this, menuX, 444, 'Feedback', {
+        const feedbackBtn = makeButton(this, menuX, 450, 'Feedback', {
             w: 224,
-            h: 48,
+            h: 44,
             variant: 'secondary',
             fontSize: '16px',
             onClick: () => {
@@ -331,13 +343,40 @@ export default class StartScene extends Phaser.Scene {
             }
         }).setDepth(10);
 
+        let fullscreenBtn = null;
+        if (isTouch && this.scale.fullscreen?.available) {
+            const getFsLabel = () => (this.scale.isFullscreen ? 'Exit Full' : 'Fullscreen');
+            fullscreenBtn = makeButton(this, 874, 44, getFsLabel(), {
+                w: 148,
+                h: 44,
+                variant: 'secondary',
+                fontSize: '14px',
+                onClick: () => {
+                    if (this.isTransitioning || this.activePopup) return;
+                    if (this.scale.isFullscreen) {
+                        this.scale.stopFullscreen();
+                    } else {
+                        this.scale.startFullscreen();
+                    }
+                }
+            }).setDepth(10);
+
+            this.onFullscreenChange = () => {
+                fullscreenBtn?.setLabel?.(getFsLabel());
+            };
+            this.scale.on('enterfullscreen', this.onFullscreenChange);
+            this.scale.on('leavefullscreen', this.onFullscreenChange);
+        }
+
         this.startButtons = [
             startBtn,
             endlessBtn,
             howToBtn,
+            recordsBtn,
             settingsBtn,
             leaderboardBtn,
-            feedbackBtn
+            feedbackBtn,
+            ...(fullscreenBtn ? [fullscreenBtn] : [])
         ];
         this.startUiElements = [shade, ...this.startButtons];
     }
@@ -662,7 +701,7 @@ export default class StartScene extends Phaser.Scene {
                         );
                         const rank = Number.isFinite(Number(entry?.rank)) ? Number(entry.rank) : idx + 1;
                         const rankColor = rank === 1 ? colors.highlight : (rank <= 3 ? colors.text : colors.muted);
-                        const rankTxt = makeText(this, -viewW / 2 + 14, ry, `#${rank}`, 'pixel', {
+                        const rankTxt = makeText(this, -viewW / 2 + 14, ry, `#${rank}`, 'number', {
                             fontSize: '14px',
                             color: rankColor
                         }).setOrigin(0, 0.5);
@@ -675,7 +714,7 @@ export default class StartScene extends Phaser.Scene {
                         }).setOrigin(0, 0.5);
 
                         const killsNum = Number.isFinite(Number(entry?.kills)) ? Number(entry.kills) : 0;
-                        const killsTxt = makeText(this, viewW / 2 - 20, ry, String(killsNum), 'pixel', {
+                        const killsTxt = makeText(this, viewW / 2 - 20, ry, String(killsNum), 'number', {
                             fontSize: '15px',
                             color: colors.highlight
                         }).setOrigin(1, 0.5);
@@ -926,6 +965,137 @@ export default class StartScene extends Phaser.Scene {
         });
     }
 
+    openRecordsPopup() {
+        this.openPopup({
+            title: 'RECORDS',
+            width: 620,
+            height: 440,
+            buildContent: (content) => {
+                const rec = getRecords();
+                const viewW = 560;
+
+                const formatTime = (ms) => {
+                    if (!Number.isFinite(ms) || ms <= 0) return '-';
+                    const totalSec = Math.floor(ms / 1000);
+                    const mins = Math.floor(totalSec / 60);
+                    const secs = String(totalSec % 60).padStart(2, '0');
+                    return `${mins}:${secs}`;
+                };
+
+                // Totals row 1: Wins, Defeats, Endless Best
+                const winsLabel = makeText(this, -260, -158, 'Wins:', 'clean', {
+                    fontSize: '13px',
+                    color: colors.muted
+                }).setOrigin(0, 0.5);
+                const winsVal = makeText(this, -218, -158, String(rec.wins), 'number', {
+                    fontSize: '14px',
+                    color: colors.success
+                }).setOrigin(0, 0.5);
+
+                const defeatsLabel = makeText(this, -138, -158, 'Defeats:', 'clean', {
+                    fontSize: '13px',
+                    color: colors.muted
+                }).setOrigin(0, 0.5);
+                const defeatsVal = makeText(this, -76, -158, String(rec.defeats), 'number', {
+                    fontSize: '14px',
+                    color: colors.danger
+                }).setOrigin(0, 0.5);
+
+                const endlessLabel = makeText(this, 10, -158, 'Endless Best:', 'clean', {
+                    fontSize: '13px',
+                    color: colors.muted
+                }).setOrigin(0, 0.5);
+                const endlessStr = rec.endlessBestKills > 0
+                    ? `${rec.endlessBestKills} (Cycle ${getCycleNumber(rec.endlessBestKills)})`
+                    : '-';
+                const endlessVal = makeText(this, 108, -158, endlessStr, 'number', {
+                    fontSize: '14px',
+                    color: rec.endlessBestKills > 0 ? colors.highlight : colors.muted
+                }).setOrigin(0, 0.5);
+
+                content.add([winsLabel, winsVal, defeatsLabel, defeatsVal, endlessLabel, endlessVal]);
+
+                // Totals row 2: Highest Legacy per element
+                const legLabel = makeText(this, -260, -128, 'Highest Legacy:', 'clean', {
+                    fontSize: '13px',
+                    color: colors.muted
+                }).setOrigin(0, 0.5);
+                content.add(legLabel);
+
+                const elements = ['fire', 'water', 'wind', 'earth'];
+                elements.forEach((el, idx) => {
+                    const ix = -112 + idx * 96;
+                    const iconKey = `icon_${el}`;
+                    if (this.textures?.exists(iconKey)) {
+                        const icon = this.add.image(ix, -128, iconKey).setOrigin(0.5).setDisplaySize(16, 16);
+                        content.add(icon);
+                    }
+                    const val = Number(rec.highestLegacy?.[el] ?? 0);
+                    const valTxt = makeText(this, ix + 14, -128, val > 0 ? String(val) : '-', 'number', {
+                        fontSize: '14px',
+                        color: val > 0 ? (colors[el] || colors.text) : colors.muted
+                    }).setOrigin(0, 0.5);
+                    content.add(valTxt);
+                });
+
+                // Per-level table header
+                const colX = {
+                    lvl: -viewW / 2 + 24,
+                    stars: -viewW / 2 + 135,
+                    time: -viewW / 2 + 265,
+                    turns: -viewW / 2 + 390,
+                    hp: viewW / 2 - 24
+                };
+
+                const headerBg = this.add.rectangle(0, -98, viewW, 24, hexToInt(colors.panelFill), 0.95);
+                headerBg.setStrokeStyle(1, hexToInt(colors.panelEdge), 0.35);
+                const hLvl = makeText(this, colX.lvl, -98, 'LVL', 'pixel', { fontSize: '12px', color: colors.muted }).setOrigin(0.5);
+                const hStars = makeText(this, colX.stars, -98, 'STARS', 'pixel', { fontSize: '12px', color: colors.muted }).setOrigin(0.5);
+                const hTime = makeText(this, colX.time, -98, 'TIME', 'pixel', { fontSize: '12px', color: colors.muted }).setOrigin(0.5);
+                const hTurns = makeText(this, colX.turns, -98, 'TURNS', 'pixel', { fontSize: '12px', color: colors.muted }).setOrigin(0.5);
+                const hHp = makeText(this, colX.hp, -98, 'BEST HP', 'pixel', { fontSize: '12px', color: colors.muted }).setOrigin(1, 0.5);
+                content.add([headerBg, hLvl, hStars, hTime, hTurns, hHp]);
+
+                // 10 campaign level rows
+                const rowH = 26;
+                const startY = -78;
+                for (let i = 1; i <= 10; i++) {
+                    const key = String(i);
+                    const ry = startY + (i - 1) * rowH + rowH / 2;
+                    const rowBg = this.add.rectangle(0, ry, viewW, rowH - 2, 0x090d16, i % 2 === 1 ? 0.72 : 0.45);
+
+                    const stars = Number(rec.bestStars?.[key] ?? 0);
+                    const timeMs = Number(rec.fastestTimeMs?.[key]);
+                    const turns = Number(rec.fastestTurns?.[key]);
+                    const hpPct = Number(rec.bestHpPct?.[key]);
+
+                    const lvlTxt = makeText(this, colX.lvl, ry, String(i), 'number', {
+                        fontSize: '13px',
+                        color: colors.text
+                    }).setOrigin(0.5);
+                    const starsTxt = makeText(this, colX.stars, ry, stars > 0 ? `${stars}/3` : '-', 'number', {
+                        fontSize: '13px',
+                        color: stars > 0 ? colors.highlight : colors.muted
+                    }).setOrigin(0.5);
+                    const timeTxt = makeText(this, colX.time, ry, formatTime(timeMs), 'number', {
+                        fontSize: '13px',
+                        color: Number.isFinite(timeMs) && timeMs > 0 ? colors.text : colors.muted
+                    }).setOrigin(0.5);
+                    const turnsTxt = makeText(this, colX.turns, ry, Number.isFinite(turns) && turns > 0 ? String(turns) : '-', 'number', {
+                        fontSize: '13px',
+                        color: Number.isFinite(turns) && turns > 0 ? colors.text : colors.muted
+                    }).setOrigin(0.5);
+                    const hpTxt = makeText(this, colX.hp, ry, Number.isFinite(hpPct) && hpPct >= 0 ? `${hpPct}%` : '-', 'number', {
+                        fontSize: '13px',
+                        color: Number.isFinite(hpPct) && hpPct >= 0 ? colors.success : colors.muted
+                    }).setOrigin(1, 0.5);
+
+                    content.add([rowBg, lvlTxt, starsTxt, timeTxt, turnsTxt, hpTxt]);
+                }
+            }
+        });
+    }
+
     openSettingsPopup() {
         this.openPopup({
             title: 'SETTINGS',
@@ -1102,6 +1272,11 @@ export default class StartScene extends Phaser.Scene {
             this.closePopup();
             this.input.keyboard?.off('keydown-ESC', onEsc);
             this.scale.off('resize', onResize);
+            if (this.onFullscreenChange) {
+                this.scale.off('enterfullscreen', this.onFullscreenChange);
+                this.scale.off('leavefullscreen', this.onFullscreenChange);
+                this.onFullscreenChange = null;
+            }
             if (typeof window !== 'undefined') {
                 window.removeEventListener('resize', onResize);
                 window.removeEventListener('orientationchange', onResize);

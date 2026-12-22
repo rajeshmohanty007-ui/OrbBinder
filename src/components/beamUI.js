@@ -16,6 +16,7 @@ import { colors, hexToInt, makeText } from "../ui/theme.js";
 import { getSetting } from "../ui/settings.js";
 import { ENDLESS_CONSTANTS } from "../data/endlessGenerator";
 import { endlessSync } from "../net/endlessSync";
+import { isTouch } from "../utils/device.js";
 
 export default class BeamUI {
     constructor(scene) {
@@ -57,27 +58,33 @@ export default class BeamUI {
         const maxStripY = Math.round(feetY + safeMargin);
         const maxStripH = Math.max(88, H - maxStripY);
 
-        // Target ~18-20% of screen height, clamped safely below feet line
-        const stripH = Math.min(maxStripH, Math.round(H * 0.20));
+        // Target ~20% (desktop) or 25% (touch) of screen height, clamped safely below feet line
+        const stripH = Math.min(maxStripH, Math.round(H * (isTouch ? 0.25 : 0.20)));
         const stripY = H - stripH;
 
         const rowGap = 4;
         const padY = 8;
         const selGap = 4;
 
-        const legacyW = Math.max(38, Math.round(W * 0.052));
-        const estW = Math.max(42, Math.round(W * 0.052));
+        const legacyW = isTouch
+            ? Math.max(60, Math.round(W * 0.062))
+            : Math.max(38, Math.round(W * 0.052));
+        const estW = isTouch
+            ? Math.max(54, Math.round(W * 0.056))
+            : Math.max(42, Math.round(W * 0.052));
         const fireW = Math.max(60, Math.round(W * 0.079));
         const chargeW = Math.max(60, Math.round(W * 0.077));
-        const minDetailsW = Math.max(144, Math.round(W * 0.19));
+        const minDetailsW = isTouch
+            ? 144
+            : Math.max(144, Math.round(W * 0.19));
 
         // 7 square slots total across width: 2 tray sockets + 1 reroll + 4 option tiles
         const fixedNonTileW = legacyW + estW + fireW + chargeW + minDetailsW + 52;
         const maxByWidth = Math.floor((W - padX * 2 - fixedNonTileW) / 7);
         const maxByHeight = Math.floor((stripH - padY - rowGap) / 2);
-        const tileSize = Math.max(38, Math.min(48, maxByWidth, maxByHeight));
+        const tileSize = Math.max(38, Math.min(isTouch ? 62 : 48, maxByWidth, maxByHeight));
 
-        // Far left: reserved Legacy slot (unchanged)
+        // Far left: reserved Legacy slot
         const legacyH = stripH - 12;
         const legacyX = padX;
         const legacyY = stripY + 6;
@@ -88,7 +95,7 @@ export default class BeamUI {
         const coreSocketX = legacyX + legacyW + 6 + Math.round(socketSize * 0.5);
         const particleSocketX = coreSocketX + socketSize + 5;
 
-        const estH = Math.min(52, stripH - 16);
+        const estH = Math.min(isTouch ? 64 : 52, stripH - 16);
         const estX = particleSocketX + Math.round(socketSize * 0.5) + 6 + Math.round(estW * 0.5);
         const estY = stripY + Math.round(stripH * 0.5);
 
@@ -210,8 +217,8 @@ export default class BeamUI {
             icon.texture?.setFilter?.(nearest);
         }
 
-        const costTxt = makeText(this.scene, size - 3, size - 2, String(balance.rerollCost), "clean", {
-            fontSize: "11px",
+        const costTxt = makeText(this.scene, size - 3, size - 2, String(balance.rerollCost), "number", {
+            fontSize: isTouch ? "13px" : "11px",
             fontStyle: "bold",
             color: colors.highlight,
             strokeThickness: 3
@@ -249,26 +256,27 @@ export default class BeamUI {
         this.stripDecorGfx = this.scene.add.graphics();
         this.drawStripDecor(L);
 
-        // Reserved far-left Legacy slot (unchanged)
+        // Reserved far-left Legacy slot
         this.legacySlotLabel = makeText(
             this.scene,
             L.legacyX + L.legacyW * 0.5,
             L.legacyY + 8,
             "LEGACY",
             "clean",
-            { fontSize: "9px", fontStyle: "bold", color: colors.muted }
+            { fontSize: isTouch ? "13px" : "9px", fontStyle: "bold", color: colors.muted }
         ).setOrigin(0.5);
 
-        this.legacyIconsContainer = this.scene.add.container(L.legacyX, L.legacyY + 15);
+        this.legacyIconsContainer = this.scene.add.container(L.legacyX, L.legacyY + (isTouch ? 18 : 15));
         this.legacyHitZone = this.scene.add.zone(
             L.legacyX + L.legacyW * 0.5,
             L.legacyY + L.legacyH * 0.5,
             L.legacyW,
             L.legacyH
         ).setInteractive({ useHandCursor: true });
+        this.legacyHitZone.setData('tooltipKey', 'legacy');
 
         this.legacyTooltip = makeText(this.scene, L.legacyX, L.stripY - 8, "", "clean", {
-            fontSize: "12px",
+            fontSize: isTouch ? "13px" : "12px",
             color: colors.text,
             backgroundColor: "#141a2bee",
             padding: { x: 8, y: 5 }
@@ -276,31 +284,45 @@ export default class BeamUI {
         this.legacyTooltip.setDepth(25);
         this.legacyTooltip.setVisible(false);
 
-        this.legacyHitZone.on('pointerover', () => {
+        this.legacyHitZone.on('pointerover', (pointer) => {
+            if (isTouch || pointer?.wasTouch) return;
             this.updateLegacyTooltip();
             this.legacyTooltip?.setVisible(true);
         });
-        this.legacyHitZone.on('pointerout', () => {
+        this.legacyHitZone.on('pointerout', (pointer) => {
+            if (isTouch || pointer?.wasTouch) return;
             this.legacyTooltip?.setVisible(false);
+        });
+        this.legacyHitZone.on('pointerdown', (pointer, _lx, _ly, event) => {
+            if (!isTouch && !pointer?.wasTouch) return;
+            event?.stopPropagation?.();
+            const next = !this.legacyTooltip?.visible;
+            this.scene.closeAllTooltips?.(next ? 'legacy' : null);
+            if (next) {
+                this.updateLegacyTooltip();
+                this.legacyTooltip?.setVisible(true);
+            } else {
+                this.legacyTooltip?.setVisible(false);
+            }
         });
 
         // Tray socket small clean labels
         this.coreSocketLabel = makeText(
             this.scene,
             L.coreSocketX,
-            L.socketY + Math.round(L.socketSize * 0.5) + 8,
+            L.socketY + Math.round(L.socketSize * 0.5) + (isTouch ? 10 : 8),
             "Core",
             "clean",
-            { fontSize: "10px", fontStyle: "bold", color: colors.muted }
+            { fontSize: isTouch ? "13px" : "10px", fontStyle: "bold", color: colors.muted }
         ).setOrigin(0.5);
 
         this.particleSocketLabel = makeText(
             this.scene,
             L.particleSocketX,
-            L.socketY + Math.round(L.socketSize * 0.5) + 8,
+            L.socketY + Math.round(L.socketSize * 0.5) + (isTouch ? 10 : 8),
             "Particle",
             "clean",
-            { fontSize: "10px", fontStyle: "bold", color: colors.muted }
+            { fontSize: isTouch ? "13px" : "10px", fontStyle: "bold", color: colors.muted }
         ).setOrigin(0.5);
 
         this.midContainer = this.scene.add.container(0, 0);
@@ -313,21 +335,21 @@ export default class BeamUI {
         this.drBg.lineStyle(1, hexToInt(colors.panelEdge), 0.55);
         this.drBg.strokeRect(-L.estW / 2, -L.estH / 2, L.estW, L.estH);
 
-        this.drTitle = makeText(this.scene, 0, -15, "DMG", "clean", {
-            fontSize: "10px",
+        this.drTitle = makeText(this.scene, 0, isTouch ? -20 : -15, "DMG", "clean", {
+            fontSize: isTouch ? "13px" : "10px",
             fontStyle: "bold",
             color: colors.muted
         }).setOrigin(0.5);
 
         this.dmgValueNum = 0;
-        this.dmgValueText = makeText(this.scene, 0, 2, "", "clean", {
+        this.dmgValueText = makeText(this.scene, 0, isTouch ? 0 : 2, "", "number", {
             fontSize: "16px",
             fontStyle: "bold",
             color: colors.highlight
         }).setOrigin(0.5);
 
-        this.dmgEffectText = makeText(this.scene, 0, 18, "", "clean", {
-            fontSize: "10px",
+        this.dmgEffectText = makeText(this.scene, 0, isTouch ? 20 : 18, "", "clean", {
+            fontSize: isTouch ? "13px" : "10px",
             fontStyle: "bold",
             color: colors.muted
         }).setOrigin(0.5);
@@ -425,12 +447,12 @@ export default class BeamUI {
         }
         this.drawStripDecor(L);
         this.legacySlotLabel?.setPosition(L.legacyX + L.legacyW * 0.5, L.legacyY + 8);
-        this.legacyIconsContainer?.setPosition(L.legacyX, L.legacyY + 15);
+        this.legacyIconsContainer?.setPosition(L.legacyX, L.legacyY + (isTouch ? 18 : 15));
         this.legacyHitZone?.setPosition(L.legacyX + L.legacyW * 0.5, L.legacyY + L.legacyH * 0.5).setSize(L.legacyW, L.legacyH);
         this.legacyTooltip?.setPosition(L.legacyX, L.stripY - 8);
         this.updateLegacyIcons();
-        this.coreSocketLabel?.setPosition(L.coreSocketX, L.socketY + Math.round(L.socketSize * 0.5) + 8);
-        this.particleSocketLabel?.setPosition(L.particleSocketX, L.socketY + Math.round(L.socketSize * 0.5) + 8);
+        this.coreSocketLabel?.setPosition(L.coreSocketX, L.socketY + Math.round(L.socketSize * 0.5) + (isTouch ? 10 : 8));
+        this.particleSocketLabel?.setPosition(L.particleSocketX, L.socketY + Math.round(L.socketSize * 0.5) + (isTouch ? 10 : 8));
         this.damageReadout?.setPosition(L.estX, L.estY);
         this.fireBeamBtn?.setPosition(L.fireX, L.actionY);
         this.chargeBtn?.setPosition(L.chargeX, L.actionY);
@@ -673,7 +695,7 @@ export default class BeamUI {
             }
         }
 
-        const availH = Math.max(36, L.legacyH - 18);
+        const availH = Math.max(36, L.legacyH - (isTouch ? 21 : 18));
         const rows = active.length;
         const iconSize = rows <= 2 ? 15 : rows === 3 ? 13 : 10;
         const rowGap = rows <= 2 ? 4 : 2;
@@ -985,6 +1007,9 @@ export default class BeamUI {
             const hpGain = Math.round(maxHP * pct);
             gameState.player.shield = Math.min(maxShield, gameState.player.shield + spGain);
             gameState.player.health = Math.min(maxHP, gameState.player.health + hpGain);
+            if (tier === "boss") {
+                gameState.player.stanceUsed = false;
+            }
             gameState.notifyPlayerUpdated();
 
             GameScene.endlessKills = (GameScene.endlessKills ?? 0) + 1;

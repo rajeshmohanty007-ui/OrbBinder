@@ -350,7 +350,7 @@ function executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks }) {
                 enemy.weakNext = false;
                 heavyWeak = "weak";
             } else {
-                moveMult = balance.enemy.heavyMult;
+                moveMult = enemy.heavyMult ?? balance.enemy.heavyMult;
                 heavyWeak = "heavy";
             }
             enemy.charging = false;

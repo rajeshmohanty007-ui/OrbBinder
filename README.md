@@ -1,49 +1,51 @@
 # OrbBinder
 
-**OrbBinder** is an elemental alchemy action-platformer built with **Phaser 3** and **Vite**. Step into the boots of a dungeon warrior traversing procedural dungeon depths, encountering menacing elemental creatures, and forging customized elemental magic beams to vanquish foes.
+**OrbBinder** is an elemental alchemy turn-based auto-runner built with **Phaser 3** and **Vite**. Guide your hero through nocturnal ruins, craft elemental beams from Cores and Particles within a 15-second turn timer, and defeat waves of elemental enemies across a 10-level Campaign or an Endless Mode.
 
 ---
 
 ## 🎮 Game Overview
 
-In **OrbBinder**, combat is not about simple sword slashes—it is about **alchemical engineering**:
-1. **Dungeon Traversal:** Run and sprint through the dungeon ruins.
-2. **Combat Encounters:** Approaching an enemy locks the camera into a cinematic encounter view and launches the **Beam Maker** interface.
-3. **Beam Crafting (Core + Particle):** Assemble an energy beam using your available coins. Match elements for massive synergy multipliers, apply status ailments (Burn, Attack Down, SP Gain, Shield Break), and unleash devastating elemental attacks.
-4. **Gradual Damage & Shield System:** Attacks deal damage across enemy Shield Points (SP) and Health Points (HP) with dynamic visual health bar animations.
-5. **Dungeon Progression:** Defeat enemies to earn currency bounties and trigger real-time chunk reconstruction to press deeper into the dungeon.
+1. **Auto-Run Traversal:** Your hero automatically runs forward toward the next enemy—no manual movement or jump controls are needed.
+2. **Combat Encounters:** Approaching an enemy locks the camera into the encounter view and opens the **Beam Maker** tray.
+3. **Beam Crafting (Core + Particle):** Tap/click an option once to preview its stats and effects, tap/click again to buy and slot it, then press **FIRE** (or let the 15s turn timer expire with a Core slotted).
+4. **Reroll & Charge:** Use **Reroll** (up to 3 times per turn) to cycle shop options, or **CHARGE** to skip your attack, power up your next beam, soften incoming damage, and raise your coin cap.
+5. **Dormant Element & Legacy:** One element is excluded from the first roll each turn (`NOT IN 1ST`, with the next dormant element previewed). Repeatedly firing Cores of an element builds its **Legacy** bonus multiplier.
+6. **Last Stance:** Once per campaign fight (and refreshed after Endless bosses), taking lethal damage triggers **Last Stance**, keeping you alive with bonus shield and temporary buffs.
 
 ---
 
-## 🕹️ Controls & How to Play
+## 🕹️ Controls & Mobile Support
 
-### Platforming Controls
-| Action | Keybinding |
-| :--- | :--- |
-| **Move Left** | `A` or `Left Arrow` |
-| **Move Right / Sprint** | `D` or `Right Arrow` |
-| **Jump** | `Spacebar` |
-| **Pause Game** | Click the **Pause Coin** icon (Top-Left) |
+### Controls
+| Action | Desktop | Touch / Mobile |
+| :--- | :--- | :--- |
+| **Movement** | Automatic (auto-run) | Automatic (auto-run) |
+| **Preview / Buy Part** | Hover or click once to preview, click again to buy | Tap once to preview, tap again to buy |
+| **Tooltips (Legacy / Dormant / Variant)** | Hover | Tap to open, tap again or elsewhere to close |
+| **Pause** | `ESC`, `P`, or Pause button (top-center) | Pause button (top-center) |
+| **Fullscreen** | — | Fullscreen button on main menu (when supported) |
 
-### Combat & Beam Crafting
-When you get close to an enemy, combat initiates and the **Beam Maker** appears:
-- **Core (1st slot):** Select 1 Core element (Fire, Water, Wind, Earth, etc.) as the base energy of your beam.
-- **Particle (2nd slot):** Select 1 Particle modifier to enhance damage and trigger special effects. Matching the particle element to the core element grants bonus synergy damage!
-- **Refresh:** Click the Refresh buttons if you want to re-roll available Cores or Particles.
-- **Coin Budget:** Every component costs coins. Keep an eye on your coin wallet in the top bar!
-- **Firing:** Once your Core (and optional Particle) are slotted, fire the beam across the screen.
+- **Auto-Pause:** Switching tabs or hiding the page (`visibilitychange`) automatically opens the pause menu.
+- **Mobile & Touch Support:** Landscape-only play with a full-screen "Rotate your device" portrait overlay (which also pauses an active fight), enlarged touch hit areas and bottom tray layout, safe-area inset handling, disabled pinch-zoom/text selection/context menu, and `visualViewport` resize tracking.
 
 ---
 
-## 🧪 Elemental System & Synergies
+## ⚔️ Modes & Progression
 
-- **Elemental Matching:** Combining a Core and Particle of the same element grants bonus elemental damage scaling and synergy multipliers.
-- **Status Effects:**
-  - **Burn:** Deals lingering damage over time.
-  - **SP Gain:** Recharges Shield Points.
-  - **Shield Break:** Strips enemy defenses.
-  - **Heal:** Restores vital health.
-  - **Attack Down:** Softens incoming enemy offensive strength.
+- **Campaign (10 Levels):** Progress through 10 handcrafted levels, earning 1–3 stars per clear based on remaining HP%. Earned stars are displayed under each unlocked level tile.
+- **Endless Mode:** Fight procedurally generated enemies scaling across cycles, with local save/continue support and optional online ranked sync.
+- **Leaderboard & Personal Records:**
+  - **Leaderboard:** View top ranked Endless Mode runs and submit your score with a nickname after a ranked run.
+  - **Records:** Track per-level stars, fastest active clear time (`m:ss`), fewest turns, and best remaining HP%, along with total wins, defeats, Endless best kills/cycle, and highest Legacy per element. You can clear all local progress and records from **Settings**.
+
+---
+
+## 🧪 Elemental System
+
+- **Elemental Cycle:** **Fire** beats **Wind**, **Wind** beats **Earth**, **Earth** beats **Water**, and **Water** beats **Fire**.
+- **Resonance:** Matching your Core and Particle elements grants a Resonance damage bonus.
+- **Effects:** Cores and Particles can apply **Burn**, **Poison**, **Heal**, **SP Gain**, **Shield Break**, **Attack Up**, **Attack Down**, and **Cleanse**.
 
 ---
 
@@ -70,12 +72,12 @@ When you get close to an enemy, combat initiates and the **Beam Maker** appears:
    ```bash
    npm run dev
    ```
-
-4. **Play the game:**
-   Open your web browser and navigate to `http://localhost:5173` (or the URL printed in your terminal).
+   To test on a phone over your local network:
+   ```bash
+   npm run dev -- --host
+   ```
 
 ### Production Build
-To create a production-ready bundle:
 ```bash
 npm run build
 ```
@@ -87,5 +89,5 @@ npm run preview
 ---
 
 ## 🛠️ Built With
-- **[Phaser 3](https://phaser.io/)** (v3.90.0) - Fast, lightweight 2D HTML5 game framework (Arcade Physics, Scenes, Tweens, Animations).
-- **[Vite](https://vitejs.dev/)** (v7) - Next-generation frontend build tooling and hot module replacement.
+- **[Phaser 3](https://phaser.io/)** (`^3.90.0`) - 2D HTML5 game framework.
+- **[Vite](https://vitejs.dev/)** (`^7.3.0`) - Frontend build tooling and dev server.

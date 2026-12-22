@@ -3,6 +3,7 @@ import balance from "../data/balance.json";
 import { gameState } from "../data/gameState";
 import { getSetting } from "../ui/settings.js";
 import { colors, makeText } from "../ui/theme.js";
+import { isTouch } from "../utils/device.js";
 
 function shuffleArray(arr) {
     const copy = [...arr];
@@ -126,9 +127,9 @@ export default class PartRender {
             this.scene.textBubbleVfx.Breathe(icon);
         }
 
-        // Small cost number badge in bottom-right corner (clean font, no background box)
-        const costTxt = makeText(phaserScene, size - 3, size - 2, String(meta?.cost ?? 0), "clean", {
-            fontSize: "11px",
+        // Small cost number badge in bottom-right corner
+        const costTxt = makeText(phaserScene, size - 3, size - 2, String(meta?.cost ?? 0), "number", {
+            fontSize: isTouch ? "13px" : "11px",
             fontStyle: "bold",
             color: colors.highlight,
             strokeThickness: 3

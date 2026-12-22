@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import { colors, makeText } from "../ui/theme.js";
 import { makePanel } from "../ui/uiKit.js";
 import { getSetting } from "../ui/settings.js";
+import { isTouch } from "../utils/device.js";
 
 const ELEMENT_ICON_KEYS = {
     fire: "icon_fire",
@@ -46,7 +47,7 @@ export default class Shop {
             "Tap an option to preview,\ntap again to buy",
             "clean",
             {
-                fontSize: "12px",
+                fontSize: isTouch ? "13px" : "12px",
                 color: colors.muted,
                 align: "center",
                 wordWrap: { width: w - 20 }
@@ -57,7 +58,7 @@ export default class Shop {
         this.detailGroup = this.phaserScene.add.container(0, 0);
         this.detailGroup.setVisible(false);
 
-        const iconSize = Math.min(48, h - 18);
+        const iconSize = Math.min(isTouch ? 38 : 48, h - 18);
         this.shopElement = this.phaserScene.add.image(10 + iconSize / 2, h / 2, "beamSheet").setOrigin(0.5);
         this.shopElement.setDisplaySize(iconSize, iconSize);
         const nearest = Phaser?.Textures?.FilterMode?.NEAREST;
@@ -65,7 +66,7 @@ export default class Shop {
             this.shopElement.texture?.setFilter?.(nearest);
         }
 
-        const textLeft = 18 + iconSize;
+        const textLeft = (isTouch ? 14 : 18) + iconSize;
         this.name = makeText(this.phaserScene, textLeft, 10, "", "clean", {
             fontSize: "14px",
             fontStyle: "bold",
@@ -76,11 +77,12 @@ export default class Shop {
         this.elBadgeIcon.setDisplaySize(13, 13);
 
         this.statText = makeText(this.phaserScene, textLeft + 18, 28, "", "clean", {
-            fontSize: "12px",
-            color: colors.text
+            fontSize: isTouch ? "13px" : "12px",
+            color: colors.text,
+            ...(isTouch ? { wordWrap: { width: Math.max(80, w - textLeft - 26) } } : {})
         }).setOrigin(0, 0);
 
-        this.costText = makeText(this.phaserScene, w - 10, 10, "", "clean", {
+        this.costText = makeText(this.phaserScene, w - 10, 10, "", "number", {
             fontSize: "13px",
             fontStyle: "bold",
             color: colors.highlight
@@ -90,7 +92,7 @@ export default class Shop {
         this.coinIcon.setDisplaySize(13, 13);
 
         this.effectText = makeText(this.phaserScene, textLeft, 46, "", "clean", {
-            fontSize: "11px",
+            fontSize: isTouch ? "13px" : "11px",
             color: colors.muted,
             wordWrap: { width: Math.max(80, w - textLeft - 10) }
         }).setOrigin(0, 0);
@@ -116,6 +118,13 @@ export default class Shop {
         this.panelBg?.setPosition(L.detailsW / 2, L.detailsH / 2);
         this.panelBg?.bg?.setSize?.(L.detailsW, L.detailsH);
         this.hintText?.setPosition(L.detailsW / 2, L.detailsH / 2);
+        this.hintText?.setWordWrapWidth?.(Math.max(80, L.detailsW - 20));
+        const iconSize = Math.min(isTouch ? 38 : 48, L.detailsH - 18);
+        const textLeft = (isTouch ? 14 : 18) + iconSize;
+        if (isTouch) {
+            this.statText?.setWordWrapWidth?.(Math.max(80, L.detailsW - textLeft - 26));
+        }
+        this.effectText?.setWordWrapWidth?.(Math.max(80, L.detailsW - textLeft - 10));
         if (this.costText) {
             this.costText.setX(L.detailsW - 10);
             this.coinIcon?.setX(L.detailsW - 10 - Math.max(12, this.costText.width) - 9);
@@ -142,9 +151,12 @@ export default class Shop {
         this.hintText?.setVisible(false);
         this.detailGroup?.setVisible(true);
 
-        const iconSize = Math.min(48, (L?.detailsH ?? 96) - 18);
+        const iconSize = Math.min(isTouch ? 38 : 48, (L?.detailsH ?? 96) - 18);
         this.shopElement.setTexture("beamSheet", name);
         this.shopElement.setDisplaySize(iconSize, iconSize);
+        if (isTouch) {
+            this.shopElement.setPosition(10 + iconSize / 2, (L?.detailsH ?? 96) / 2);
+        }
 
         const elKey = currentElement?.element;
         const elIconKey = ELEMENT_ICON_KEYS[elKey];
@@ -170,6 +182,9 @@ export default class Shop {
 
         const effectsSummary = this.formatEffects(currentElement.effect);
         this.effectText.setText(effectsSummary || "No bonus effect.");
+        if (isTouch) {
+            this.effectText.setY(Math.max(48, this.statText.y + this.statText.height + 4));
+        }
 
         this.selectedName = name;
         this.selectedType = type;

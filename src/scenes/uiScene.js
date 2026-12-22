@@ -1,7 +1,6 @@
 import Phaser from "phaser";
 import Healthbar from "../components/Healthbar";
 import SPbar from "../components/Sheildbar";
-import InputManager from "../controls/InputManager";
 import StatusSystem from "../utils/statusManager";
 import FeedText from "../vfx/feedText";
 import { gameState } from "../data/gameState";
@@ -14,6 +13,7 @@ import { colors, hexToInt, makeText, refreshCleanTexts } from "../ui/theme.js";
 import { makePanel } from "../ui/uiKit.js";
 import { getCycleNumber } from "../data/endlessGenerator.js";
 import { endlessSync } from "../net/endlessSync.js";
+import { isTouch } from "../utils/device.js";
 
 const ELEMENT_COLORS = {
     fire: { hex: visuals.elementColors.fire, int: hexToInt(visuals.elementColors.fire), short: "F", icon: "icon_fire" },
@@ -67,7 +67,9 @@ export default class uiScene extends Phaser.Scene {
 
         const barW = Math.max(140, Math.round(W * 0.21));
         const hpH = Math.max(18, Math.round(H * 0.04));
-        const spH = Math.max(11, Math.round(H * 0.022));
+        const spH = isTouch
+            ? Math.max(17, Math.round(H * 0.032))
+            : Math.max(11, Math.round(H * 0.022));
         const barGap = 4;
         const framePadX = 8;
         const framePadY = 6;
@@ -153,23 +155,27 @@ export default class uiScene extends Phaser.Scene {
             : null;
         if (badgeCfg) {
             const badgeColorInt = hexToInt(badgeCfg.color);
-            this.enemyVariantContainer = this.add.container(cursorRight - 18, headerY - 9);
+            const badgeSize = isTouch ? 20 : 18;
+            const badgeHalf = badgeSize / 2;
+            const badgeHitSize = isTouch ? 56 : 24;
+            this.enemyVariantContainer = this.add.container(cursorRight - badgeSize, headerY - badgeHalf);
             this.enemyVariantContainer.setDepth(2);
             const badgeBg = this.add.graphics();
             badgeBg.fillStyle(badgeColorInt, 1);
-            badgeBg.fillRoundedRect(0, 0, 18, 18, 4);
+            badgeBg.fillRoundedRect(0, 0, badgeSize, badgeSize, 4);
             badgeBg.lineStyle(1, hexToInt(colors.panelEdge), 0.9);
-            badgeBg.strokeRoundedRect(0, 0, 18, 18, 4);
-            const badgeLetter = makeText(this, 9, 9, badgeCfg.letter, "clean", {
-                fontSize: "11px",
+            badgeBg.strokeRoundedRect(0, 0, badgeSize, badgeSize, 4);
+            const badgeLetter = makeText(this, badgeHalf, badgeHalf, badgeCfg.letter, "clean", {
+                fontSize: isTouch ? "13px" : "11px",
                 fontStyle: "bold",
                 color: colors.text
             }).setOrigin(0.5);
-            const hitZone = this.add.zone(9, 9, 24, 24).setInteractive({ useHandCursor: true });
+            const hitZone = this.add.zone(badgeHalf, badgeHalf, badgeHitSize, badgeHitSize).setInteractive({ useHandCursor: true });
+            hitZone.setData('tooltipKey', 'variant');
             this.enemyVariantContainer.add([badgeBg, badgeLetter, hitZone]);
 
             this.enemyVariantTooltip = makeText(this, L.W - L.pad, L.eFrameY + L.eFrameH + 26, badgeCfg.tip, "clean", {
-                fontSize: "12px",
+                fontSize: isTouch ? "13px" : "12px",
                 color: colors.text,
                 backgroundColor: '#141a2bee',
                 padding: { x: 8, y: 5 },
@@ -178,13 +184,22 @@ export default class uiScene extends Phaser.Scene {
             this.enemyVariantTooltip.setDepth(40);
             this.enemyVariantTooltip.setVisible(false);
 
-            hitZone.on('pointerover', () => {
+            hitZone.on('pointerover', (pointer) => {
+                if (isTouch || pointer?.wasTouch) return;
                 if (this.enemyVariantTooltip) this.enemyVariantTooltip.setVisible(true);
             });
-            hitZone.on('pointerout', () => {
+            hitZone.on('pointerout', (pointer) => {
+                if (isTouch || pointer?.wasTouch) return;
                 if (this.enemyVariantTooltip) this.enemyVariantTooltip.setVisible(false);
             });
-            cursorRight -= 22;
+            hitZone.on('pointerdown', (pointer, _lx, _ly, event) => {
+                if (!isTouch && !pointer?.wasTouch) return;
+                event?.stopPropagation?.();
+                const next = !this.enemyVariantTooltip?.visible;
+                this.closeAllTooltips(next ? 'variant' : null);
+                this.enemyVariantTooltip?.setVisible(next);
+            });
+            cursorRight -= (badgeSize + 4);
         }
 
         const labelText = this.isEndless
@@ -211,7 +226,7 @@ export default class uiScene extends Phaser.Scene {
 
         // Next enemy element-only pill (keeps existing rule: reveal only next enemy's element)
         this.nextEnemyText = makeText(this, L.W - L.pad, L.eFrameY + L.eFrameH + 4, '', "clean", {
-            fontSize: "12px",
+            fontSize: isTouch ? "13px" : "12px",
             fontStyle: 'bold',
             color: colors.text,
             backgroundColor: '#141a2bdd',
@@ -249,7 +264,7 @@ export default class uiScene extends Phaser.Scene {
         this.intentCustomGfx = this.add.graphics();
 
         this.intentLabel = makeText(this, -16, 0, '', "clean", {
-            fontSize: "12px",
+            fontSize: isTouch ? "13px" : "12px",
             fontStyle: "bold",
             color: colors.text
         }).setOrigin(0, 0.5);
@@ -465,8 +480,8 @@ export default class uiScene extends Phaser.Scene {
         this.hpBar?.setLayout(pBarX, pHpY, L.barW, L.hpH);
         this.spBar?.setLayout(pBarX, pSpY, L.barW, L.spH);
         this.playerStatusBox?.setPosition(pBarX, L.pFrameY + L.pFrameH + 4);
-        this.chargedBadge?.setPosition(pBarX, L.pFrameY + L.pFrameH + 26);
-        this.lastStanceBadge?.setPosition(pBarX, L.pFrameY + L.pFrameH + 48);
+        this.chargedBadge?.setPosition(pBarX, L.pFrameY + L.pFrameH + (isTouch ? 28 : 26));
+        this.lastStanceBadge?.setPosition(pBarX, L.pFrameY + L.pFrameH + (isTouch ? 52 : 48));
 
         if (this.centerBar) {
             this.centerBar.setPosition(L.centerX, L.centerY);
@@ -530,7 +545,7 @@ export default class uiScene extends Phaser.Scene {
 
         // Combat status badges & special banner
         this.specialBanner = makeText(this, L.centerX, L.centerY + L.centerH * 0.5 + 4, '', "clean", {
-            fontSize: "12px",
+            fontSize: isTouch ? "13px" : "12px",
             fontStyle: "bold",
             color: colors.highlight,
             backgroundColor: '#141a2bdd',
@@ -539,39 +554,59 @@ export default class uiScene extends Phaser.Scene {
         this.specialBanner.setVisible(false);
 
         // Shop Tide Dormant Element Indicator (not in first roll; rerolls include all elements)
+        const dormantW = isTouch ? 216 : 172;
+        const dormantH = isTouch ? 24 : 20;
         this.dormantBadge = this.add.container(L.centerX, L.centerY + L.centerH * 0.5 + 32).setDepth(3);
         const dormantBg = this.add.graphics();
         dormantBg.fillStyle(0x141a2b, 0.9);
-        dormantBg.fillRoundedRect(-86, -10, 172, 20, 4);
+        dormantBg.fillRoundedRect(-dormantW / 2, -dormantH / 2, dormantW, dormantH, 4);
         dormantBg.lineStyle(1, hexToInt(colors.panelEdge), 0.55);
-        dormantBg.strokeRoundedRect(-86, -10, 172, 20, 4);
-        this.dormantCurIcon = this.add.image(-72, 0, 'icon_fire').setOrigin(0.5).setDisplaySize(14, 14).setTint(0x777777).setAlpha(0.75);
-        const dormantText = makeText(this, -62, 0, 'NOT IN 1ST', "clean", {
-            fontSize: "10px",
+        dormantBg.strokeRoundedRect(-dormantW / 2, -dormantH / 2, dormantW, dormantH, 4);
+        this.dormantCurIcon = this.add.image(isTouch ? -94 : -72, 0, 'icon_fire').setOrigin(0.5).setDisplaySize(14, 14).setTint(0x777777).setAlpha(0.75);
+        const dormantText = makeText(this, isTouch ? -82 : -62, 0, 'NOT IN 1ST', "clean", {
+            fontSize: isTouch ? "13px" : "10px",
             fontStyle: "bold",
             color: colors.muted
         }).setOrigin(0, 0.5);
         this.dormantNextLabel = makeText(this, 16, 0, 'NEXT:', "clean", {
-            fontSize: "9px",
+            fontSize: isTouch ? "13px" : "9px",
             fontStyle: "bold",
             color: colors.muted
         }).setOrigin(0, 0.5);
-        this.dormantNextIcon = this.add.image(56, 0, 'icon_fire').setOrigin(0.5).setDisplaySize(12, 12).setTint(0x666666).setAlpha(0.6);
-        const dormantTooltip = makeText(this, 0, 14, 'Excluded from first roll (rerolls can draw all elements)', "clean", {
-            fontSize: "11px",
+        this.dormantNextIcon = this.add.image(isTouch ? 74 : 56, 0, 'icon_fire').setOrigin(0.5).setDisplaySize(isTouch ? 14 : 12, isTouch ? 14 : 12).setTint(0x666666).setAlpha(0.6);
+        const dormantTooltip = makeText(this, 0, isTouch ? 16 : 14, 'Excluded from first roll (rerolls can draw all elements)', "clean", {
+            fontSize: isTouch ? "13px" : "11px",
             color: colors.text,
             backgroundColor: '#141a2bee',
             padding: { x: 8, y: 4 }
         }).setOrigin(0.5, 0);
         dormantTooltip.setVisible(false);
-        const dormantHit = this.add.zone(0, 0, 172, 24).setInteractive({ useHandCursor: true });
-        dormantHit.on('pointerover', () => dormantTooltip.setVisible(true));
-        dormantHit.on('pointerout', () => dormantTooltip.setVisible(false));
+        this.dormantTooltip = dormantTooltip;
+        const dormantHit = this.add.zone(0, 0, dormantW, isTouch ? 44 : 24).setInteractive({ useHandCursor: true });
+        dormantHit.setData('tooltipKey', 'dormant');
+        dormantHit.on('pointerover', (pointer) => {
+            if (isTouch || pointer?.wasTouch) return;
+            dormantTooltip.setVisible(true);
+            this.dormantBadge?.setDepth(25);
+        });
+        dormantHit.on('pointerout', (pointer) => {
+            if (isTouch || pointer?.wasTouch) return;
+            dormantTooltip.setVisible(false);
+            this.dormantBadge?.setDepth(3);
+        });
+        dormantHit.on('pointerdown', (pointer, _lx, _ly, event) => {
+            if (!isTouch && !pointer?.wasTouch) return;
+            event?.stopPropagation?.();
+            const next = !dormantTooltip.visible;
+            this.closeAllTooltips(next ? 'dormant' : null);
+            dormantTooltip.setVisible(next);
+            this.dormantBadge?.setDepth(next ? 25 : 3);
+        });
         this.dormantBadge.add([dormantBg, this.dormantCurIcon, dormantText, this.dormantNextLabel, this.dormantNextIcon, dormantHit, dormantTooltip]);
         this.dormantBadge.setVisible(false);
 
-        this.chargedBadge = makeText(this, pBarX, L.pFrameY + L.pFrameH + 26, `CHARGED x${balance.charge.damageMult}`, "clean", {
-            fontSize: "11px",
+        this.chargedBadge = makeText(this, pBarX, L.pFrameY + L.pFrameH + (isTouch ? 28 : 26), `CHARGED x${balance.charge.damageMult}`, "clean", {
+            fontSize: isTouch ? "13px" : "11px",
             fontStyle: 'bold',
             color: colors.water,
             backgroundColor: '#141a2bdd',
@@ -579,8 +614,8 @@ export default class uiScene extends Phaser.Scene {
         }).setDepth(2);
         this.chargedBadge.setVisible(false);
 
-        this.lastStanceBadge = makeText(this, pBarX, L.pFrameY + L.pFrameH + 48, 'LAST STANCE', "clean", {
-            fontSize: "11px",
+        this.lastStanceBadge = makeText(this, pBarX, L.pFrameY + L.pFrameH + (isTouch ? 52 : 48), 'LAST STANCE', "clean", {
+            fontSize: isTouch ? "13px" : "11px",
             fontStyle: 'bold',
             color: colors.fire,
             backgroundColor: '#141a2bdd',
@@ -588,12 +623,25 @@ export default class uiScene extends Phaser.Scene {
         }).setDepth(2);
         this.lastStanceBadge.setVisible(false);
 
+        this.closeAllTooltips = (exceptKey = null) => {
+            if (exceptKey !== 'legacy') {
+                this.beamUI?.legacyTooltip?.setVisible(false);
+            }
+            if (exceptKey !== 'dormant') {
+                this.dormantTooltip?.setVisible(false);
+                this.dormantBadge?.setDepth(3);
+            }
+            if (exceptKey !== 'variant') {
+                this.enemyVariantTooltip?.setVisible(false);
+            }
+        };
+
         // Top-Center: Pause button + Coin count side by side
         this.openPauseMenu = () => {
             if (this.isGameEnding || !this.sys?.isActive()) return;
             if (this.scene.isActive('PauseScene') || this.scene.isPaused('uiScene')) return;
             this.beamUI?.selectionSystem?.clearSelection?.();
-            this.beamUI?.legacyTooltip?.setVisible(false);
+            this.closeAllTooltips();
             this.scene.pause('GameScene');
             this.scene.pause('uiScene');
             this.scene.launch('PauseScene');
@@ -606,14 +654,15 @@ export default class uiScene extends Phaser.Scene {
         const pauseOffsetX = -Math.round(L.centerW * 0.27);
         this.pause = this.add.image(pauseOffsetX, 0, 'pauseCoin', 0).setOrigin(0.5);
         this.pause.setDisplaySize(28, 28);
-        const pauseHit = this.add.zone(pauseOffsetX, 0, 44, 44).setInteractive({ useHandCursor: true });
+        const pauseHitSize = isTouch ? 64 : 44;
+        const pauseHit = this.add.zone(pauseOffsetX, 0, pauseHitSize, pauseHitSize).setInteractive({ useHandCursor: true });
         pauseHit.on('pointerdown', this.openPauseMenu);
 
         const div = this.add.rectangle(-4, 0, 2, L.centerH - 16, hexToInt(colors.panelEdge), 0.4);
 
         this.coinCount = this.initialCoins;
         this.coin = this.add.image(14, 0, 'pauseCoin', 1).setOrigin(0.5).setDisplaySize(20, 20);
-        this.coinText = makeText(this, 28, 0, String(this.coinCount), "pixel", {
+        this.coinText = makeText(this, 28, 0, String(this.coinCount), "number", {
             fontSize: "18px",
             color: colors.highlight
         }).setOrigin(0, 0.5);
@@ -624,7 +673,7 @@ export default class uiScene extends Phaser.Scene {
             const leftGapX = Math.round(((L.pFrameX + L.pFrameW) + (L.centerX - L.centerW * 0.5)) * 0.5);
             const rightGapX = Math.round(((L.centerX + L.centerW * 0.5) + L.eFrameX) * 0.5);
 
-            this.endlessHudPanel = makePanel(this, leftGapX, L.centerY, 152, 34, { alpha: 0.94 }).setDepth(2);
+            this.endlessHudPanel = makePanel(this, leftGapX, L.centerY, isTouch ? 164 : 152, 34, { alpha: 0.94 }).setDepth(2);
             this.endlessHudText = makeText(
                 this,
                 0,
@@ -632,14 +681,14 @@ export default class uiScene extends Phaser.Scene {
                 `Kills ${this.endlessKills}, Cycle ${this.endlessCycle}`,
                 "clean",
                 {
-                    fontSize: "12px",
+                    fontSize: isTouch ? "13px" : "12px",
                     fontStyle: "bold",
                     color: colors.highlight
                 }
             ).setOrigin(0.5);
             this.endlessHudPanel.add(this.endlessHudText);
 
-            this.unrankedHudPanel = makePanel(this, rightGapX, L.centerY, 146, 34, { alpha: 0.94 }).setDepth(2);
+            this.unrankedHudPanel = makePanel(this, rightGapX, L.centerY, isTouch ? 158 : 146, 34, { alpha: 0.94 }).setDepth(2);
             this.unrankedHudText = makeText(
                 this,
                 0,
@@ -647,7 +696,7 @@ export default class uiScene extends Phaser.Scene {
                 "Unranked (offline)",
                 "clean",
                 {
-                    fontSize: "11px",
+                    fontSize: isTouch ? "13px" : "11px",
                     fontStyle: "bold",
                     color: colors.muted
                 }
@@ -671,15 +720,29 @@ export default class uiScene extends Phaser.Scene {
         this.input.keyboard?.on('keydown-ESC', this.onPauseKey);
         this.input.keyboard?.on('keydown-P', this.onPauseKey);
 
-        this.isGameEnding = false;
-        this.controls = new InputManager(this);
-
-        if (this.sys?.game?.canvas?.style) {
-            this.sys.game.canvas.style.touchAction = 'manipulation';
+        this.onVisibilityChange = () => {
+            if (document.visibilityState === 'hidden') {
+                this.openPauseMenu();
+            }
+        };
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', this.onVisibilityChange);
         }
 
-        // Click/tap on empty space clears any highlighted option tile
+        this.isGameEnding = false;
+
+        if (this.sys?.game?.canvas?.style) {
+            this.sys.game.canvas.style.touchAction = 'none';
+        }
+
+        // Click/tap on empty space clears any highlighted option tile or open touch tooltip
         this.onEmptySpaceTap = (_pointer, currentlyOver) => {
+            const hitTooltipKey = Array.isArray(currentlyOver)
+                ? currentlyOver.find(obj => obj?.getData?.('tooltipKey'))?.getData('tooltipKey')
+                : null;
+            if (!hitTooltipKey) {
+                this.closeAllTooltips();
+            }
             if (!this.beamUI?.selectionSystem?.highlighted) return;
             const hitOption = Array.isArray(currentlyOver) && currentlyOver.some(obj => obj?.getData?.('isOptionTile'));
             if (!hitOption) {
@@ -816,6 +879,13 @@ export default class uiScene extends Phaser.Scene {
             endlessSync.off('run-unranked', this.onEndlessSyncUpdated);
             this.input.keyboard?.off('keydown-ESC', this.onPauseKey);
             this.input.keyboard?.off('keydown-P', this.onPauseKey);
+            if (typeof document !== 'undefined' && this.onVisibilityChange) {
+                document.removeEventListener('visibilitychange', this.onVisibilityChange);
+            }
+            if (this.onPartSelected) {
+                this.events.off('core_selected', this.onPartSelected);
+                this.events.off('particle_selected', this.onPartSelected);
+            }
             if (this.onEmptySpaceTap) {
                 this.input.off?.('pointerdown', this.onEmptySpaceTap);
             }
@@ -856,6 +926,7 @@ export default class uiScene extends Phaser.Scene {
 
         this.endCombat = () => {
             gameState.specialTurn = null;
+            this.closeAllTooltips();
             this.beamUI.close();
             this.clearEnemyUI();
             this.refreshCombatHUD();
@@ -869,7 +940,7 @@ export default class uiScene extends Phaser.Scene {
             this.statusSystem.updateStatus(gameState.player, this.playerStatusBox);
         });
 
-        const onPartSelected = (coins) => {
+        this.onPartSelected = (coins) => {
             this.coinCount = coins;
             this.coinText.setText(String(this.coinCount));
             this.beamUI?.updateRefreshButtons();
@@ -877,8 +948,8 @@ export default class uiScene extends Phaser.Scene {
             this.beamUI?.updateSelectionStates?.();
             this.beamUI?.shop?.refreshAffordability?.();
         };
-        this.events.on('core_selected', onPartSelected);
-        this.events.on('particle_selected', onPartSelected);
+        this.events.on('core_selected', this.onPartSelected);
+        this.events.on('particle_selected', this.onPartSelected);
     }
 
     update(time, delta) {

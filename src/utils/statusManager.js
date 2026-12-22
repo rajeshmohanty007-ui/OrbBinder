@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { makeText } from "../ui/theme.js";
+import { isTouch } from "../utils/device.js";
 
 export default class StatusSystem {
     constructor(scene) {
@@ -39,8 +40,8 @@ export default class StatusSystem {
             container.add(img);
 
             if (typeof s.duration === "number") {
-                const turns = makeText(this.scene, slotX + 12, 8, String(s.duration), "clean", {
-                    fontSize: '10px',
+                const turns = makeText(this.scene, slotX + 12, 8, String(s.duration), "number", {
+                    fontSize: isTouch ? '13px' : '10px',
                     fontStyle: 'bold',
                     color: '#ffffff',
                     backgroundColor: '#090d16cc',

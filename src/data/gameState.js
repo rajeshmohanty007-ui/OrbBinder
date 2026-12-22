@@ -66,6 +66,7 @@ export function buildEnemyState(enemyData = {}) {
         resistSet: buildResistSet(element, Boolean(variantConfig.resist)),
         attack,
         absorption,
+        heavyMult: enemyData.heavyMult ?? null,
         reward: enemyData.reward ?? 12,
         charging: false,
         weakNext: false,

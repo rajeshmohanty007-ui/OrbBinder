@@ -23,6 +23,11 @@ export default class BootScene extends Phaser.Scene {
         progressBox.fillStyle(0x222222, 0.8);
         progressBox.fillRect(width / 2 - 160, height / 2 + 10, 320, 20);
 
+        this.hasLoadError = false;
+        this.load.on('loaderror', () => {
+            this.hasLoadError = true;
+        });
+
         this.load.on('progress', (value) => {
             progressBar.clear();
             progressBar.fillStyle(0xffd700, 1);
@@ -116,6 +121,35 @@ export default class BootScene extends Phaser.Scene {
     }
 
     async create() {
+        if (this.hasLoadError) {
+            const width = this.cameras.main.width;
+            const height = this.cameras.main.height;
+
+            this.add.text(width / 2, height / 2 - 28, 'Failed to load game assets.', {
+                fontFamily: 'Arial',
+                fontSize: '20px',
+                color: '#f2e6c9'
+            }).setOrigin(0.5);
+
+            const retryBg = this.add.rectangle(width / 2, height / 2 + 24, 160, 48, 0x141a2b, 1)
+                .setStrokeStyle(2, 0xe0a030, 1)
+                .setInteractive({ useHandCursor: true });
+
+            this.add.text(width / 2, height / 2 + 24, 'Retry', {
+                fontFamily: 'Arial',
+                fontSize: '18px',
+                fontStyle: 'bold',
+                color: '#ffd27a'
+            }).setOrigin(0.5);
+
+            retryBg.once('pointerup', () => {
+                if (this.sys?.isActive()) {
+                    this.scene.restart();
+                }
+            });
+            return;
+        }
+
         try {
             if (document?.fonts?.load) {
                 await Promise.race([

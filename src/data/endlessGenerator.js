@@ -23,6 +23,8 @@ export const ENDLESS_CONSTANTS = Object.freeze({
     CYCLE_GROWTH: 1.07,
     ELEMENTS: Object.freeze(["fire", "wind", "earth", "water"]),
     VARIANTS: Object.freeze(["grunt", "tank", "striker", "resistant", "leech"]),
+    BOSS_VARIANTS: Object.freeze(["grunt", "tank", "resistant", "leech"]),
+    BOSS_HEAVY_MULT: 1.6,
     MOVE_POOLS: Object.freeze({
         fodder: Object.freeze([Object.freeze(["strike"])]),
         soldier: Object.freeze([
@@ -90,11 +92,14 @@ export function generateEndlessEnemy(seed, fightIndex) {
     const rng = createSeededRng(seed, i);
     const offset = getSeedElementOffset(seed);
     const element = ENDLESS_CONSTANTS.ELEMENTS[(offset + i) % ENDLESS_CONSTANTS.ELEMENTS.length];
-    const variant = ENDLESS_CONSTANTS.VARIANTS[Math.floor(rng() * ENDLESS_CONSTANTS.VARIANTS.length)];
+    const variantPool = tier === "boss"
+        ? ENDLESS_CONSTANTS.BOSS_VARIANTS
+        : ENDLESS_CONSTANTS.VARIANTS;
+    const variant = variantPool[Math.floor(rng() * variantPool.length)];
     const moveOptions = ENDLESS_CONSTANTS.MOVE_POOLS[tier];
     const moves = [...moveOptions[Math.floor(rng() * moveOptions.length)]];
 
-    return {
+    const enemy = {
         name: ENDLESS_CONSTANTS.TIER_NAMES[tier],
         tier,
         variant,
@@ -106,6 +111,10 @@ export function generateEndlessEnemy(seed, fightIndex) {
         reward: base.reward,
         moves
     };
+    if (tier === "boss") {
+        enemy.heavyMult = ENDLESS_CONSTANTS.BOSS_HEAVY_MULT;
+    }
+    return enemy;
 }
 
 export function generateLocalSeed() {

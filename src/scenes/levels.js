@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { getLevel } from "../data/levelLoader.js";
 import LevelsBackdrop from "../systems/LevelsBackdrop.js";
+import { getRecords } from "../ui/records.js";
 
 export default class LevelsScene extends Phaser.Scene {
     constructor() {
@@ -81,8 +82,16 @@ export default class LevelsScene extends Phaser.Scene {
         const stepX = 140;
         const stepY = 140;
 
-        const parsedLevel = Number(localStorage.getItem("level"));
-        const currentLevel = Number.isFinite(parsedLevel) ? parsedLevel : 0;
+        let currentLevel = 0;
+        try {
+            const parsedLevel = Number(localStorage.getItem("level"));
+            if (Number.isFinite(parsedLevel)) {
+                currentLevel = parsedLevel;
+            }
+        } catch {
+            currentLevel = 0;
+        }
+        const records = getRecords();
 
         for (let i = 1; i <= 10; i++) {
             const col = (i - 1) % cols;
@@ -113,6 +122,17 @@ export default class LevelsScene extends Phaser.Scene {
                     shadow: { offsetX: 0, offsetY: 2, color: '#0b1020', blur: 0, fill: true }
                 }).setOrigin(0.5);
                 tile.add(btnText);
+
+                const earnedStars = Math.max(0, Math.min(3, Number(records.bestStars?.[String(i)] ?? 0)));
+                for (let s = 0; s < 3; s++) {
+                    const sx = (s - 1) * 18;
+                    const offStar = this.add.image(sx, 58, 'star_off').setDisplaySize(16, 16);
+                    tile.add(offStar);
+                    if (s < earnedStars) {
+                        const onStar = this.add.image(sx, 58, 'star_on').setDisplaySize(16, 16);
+                        tile.add(onStar);
+                    }
+                }
             } else {
                 const lockLabel = this.add.text(0, 32, i.toString(), {
                     fontFamily: 'Arial',

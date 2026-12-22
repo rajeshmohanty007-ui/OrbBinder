@@ -1,8 +1,8 @@
 import Phaser from "phaser";
-import { colors, textStyles, hexToInt, spacing } from "../ui/theme.js";
+import { colors, textStyles, hexToInt, spacing, makeText, refreshCleanTexts } from "../ui/theme.js";
 import { makePanel, makeButton, makeTitle } from "../ui/uiKit.js";
 import { getSetting } from "../ui/settings.js";
-import { recordResult } from "../ui/records.js";
+import { recordResult, recordEndlessResult } from "../ui/records.js";
 import { getLevel, levels } from "../data/levelLoader.js";
 import { gameState } from "../data/gameState.js";
 import balance from "../data/balance.json";
@@ -84,6 +84,7 @@ export default class EndScene extends Phaser.Scene {
         const reduceFlashing = Boolean(getSetting("reduceFlashing"));
 
         const turns = Number(this.endStats.turns ?? gameState.turnInLevel ?? 0);
+        const timeMs = Math.max(0, Math.round(Number(this.endStats.timeMs ?? 0)));
         const maxHP = Math.max(1, Number(this.endStats.maxHP ?? gameState.player?.maxHP ?? balance.playerMaxHealth ?? 100));
         const hp = Math.max(0, Number(this.endStats.hp ?? gameState.player?.health ?? 0));
         const hpPct = isWin ? Math.round((hp / maxHP) * 100) : 0;
@@ -93,11 +94,15 @@ export default class EndScene extends Phaser.Scene {
 
         if (isWin) {
             // Keep existing win-path save logic exactly
-            const clearedLevel = Number(this.level);
-            const savedLevel = Number(localStorage.getItem("level"));
-            const currentSaved = Number.isFinite(savedLevel) ? savedLevel : 0;
-            if (Number.isFinite(clearedLevel) && clearedLevel > currentSaved) {
-                localStorage.setItem("level", clearedLevel);
+            try {
+                const clearedLevel = Number(this.level);
+                const savedLevel = Number(localStorage.getItem("level"));
+                const currentSaved = Number.isFinite(savedLevel) ? savedLevel : 0;
+                if (Number.isFinite(clearedLevel) && clearedLevel > currentSaved) {
+                    localStorage.setItem("level", clearedLevel);
+                }
+            } catch {
+                // Ignore storage errors
             }
         }
 
@@ -107,6 +112,7 @@ export default class EndScene extends Phaser.Scene {
             won: isWin,
             stars,
             turns,
+            timeMs,
             hpPct,
             legacyPeak
         });
@@ -180,8 +186,7 @@ export default class EndScene extends Phaser.Scene {
                     ...textStyles.SMALL,
                     color: colors.muted
                 }).setOrigin(0.5);
-                const val = this.add.text(s.x, statsY + 12, `0${s.suffix}`, {
-                    ...textStyles.LABEL,
+                const val = makeText(this, s.x, statsY + 12, `0${s.suffix}`, "number", {
                     fontSize: "20px",
                     color: colors.text
                 }).setOrigin(0.5);
@@ -374,8 +379,8 @@ export default class EndScene extends Phaser.Scene {
             );
         } else {
             // LOSE ("DEFEATED")
-            const levelLabel = this.add.text(0, -32, `Level ${this.level}  •  Turns: ${turns}`, {
-                ...textStyles.LABEL,
+            const levelLabel = makeText(this, 0, -32, `Level ${this.level}  •  Turns: ${turns}`, "number", {
+                fontSize: "16px",
                 color: colors.muted
             }).setOrigin(0.5);
 
@@ -451,6 +456,14 @@ export default class EndScene extends Phaser.Scene {
                 completeIntro();
             }
         });
+
+        const onResize = () => {
+            if (this.sys?.isActive()) refreshCleanTexts(this);
+        };
+        this.scale.on("resize", onResize);
+        this.events.once("shutdown", () => {
+            this.scale.off("resize", onResize);
+        });
     }
 
     createEndlessGameOver() {
@@ -463,6 +476,10 @@ export default class EndScene extends Phaser.Scene {
         const reduceFlashing = Boolean(getSetting("reduceFlashing"));
         const kills = Math.max(0, Number(this.endStats.kills ?? syncBefore.kills ?? 0));
         const cycle = Number(this.endStats.cycle ?? getCycleNumber(kills));
+        recordEndlessResult({
+            kills,
+            legacyPeak: this.endStats.legacy ?? gameState.legacy ?? {}
+        });
         const syncNow = endlessSync.getStatus();
         const canSubmitInitially = Boolean(syncNow.ranked && syncNow.runId && kills > 0);
 
@@ -539,8 +556,7 @@ export default class EndScene extends Phaser.Scene {
         let onIntroReady = () => {};
 
         if (canSubmitInitially) {
-            const statsLabel = this.add.text(0, -96, `Kills: ${kills}  •  Cycle: ${cycle}`, {
-                ...textStyles.LABEL,
+            const statsLabel = makeText(this, 0, -96, `Kills: ${kills}  •  Cycle: ${cycle}`, "number", {
                 fontSize: "18px",
                 color: colors.highlight
             }).setOrigin(0.5);
@@ -835,8 +851,7 @@ export default class EndScene extends Phaser.Scene {
             };
             updateUI();
         } else {
-            const statsLabel = this.add.text(0, -34, `Kills: ${kills}  •  Cycle: ${cycle}`, {
-                ...textStyles.LABEL,
+            const statsLabel = makeText(this, 0, -34, `Kills: ${kills}  •  Cycle: ${cycle}`, "number", {
                 fontSize: "20px",
                 color: colors.highlight
             }).setOrigin(0.5);
@@ -895,7 +910,13 @@ export default class EndScene extends Phaser.Scene {
             }
         });
 
+        const onResize = () => {
+            if (this.sys?.isActive()) refreshCleanTexts(this);
+        };
+        this.scale.on("resize", onResize);
+
         this.events.once("shutdown", () => {
+            this.scale.off("resize", onResize);
             submitSeq += 1;
             cleanups.forEach((fn) => {
                 try {

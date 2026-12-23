@@ -792,7 +792,7 @@ export default class EndScene extends Phaser.Scene {
                     submitBtn.setVisible(false);
                     retryBtn.setVisible(true).setEnabled(isValidNick);
                     skipBtn.setVisible(true).setEnabled(true);
-                    statusMsg.setColor(colors.danger).setText(lastError || "Submission failed. Please retry.");
+                    statusMsg.setColor(colors.danger).setText(lastError || "Score submission is unavailable right now. Please try again later.");
                 } else if (flowState === "skipped") {
                     statusMsg.setColor(colors.muted).setText("Score submission skipped");
                 }
@@ -828,7 +828,7 @@ export default class EndScene extends Phaser.Scene {
                 }
 
                 flowState = "failed";
-                lastError = res.error || "Submission failed. Please retry.";
+                lastError = res.error || "Score submission is unavailable right now. Please try again later.";
                 updateUI();
             };
 

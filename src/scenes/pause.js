@@ -6,6 +6,7 @@ import { getSetting } from "../ui/settings.js";
 import { getLevel } from "../data/levelLoader.js";
 import { getCycleNumber } from "../data/endlessGenerator.js";
 import audioManager from "../systems/audioManager.js";
+import { isTouch } from "../utils/device.js";
 
 export default class PauseScene extends Phaser.Scene {
     constructor() {
@@ -66,8 +67,14 @@ export default class PauseScene extends Phaser.Scene {
             ease: "Sine.easeOut"
         });
 
+        const hasFsBtn = Boolean(isTouch && this.scale.fullscreen?.available);
+        const btnW = 236;
+        const btnH = 44;
+        const gap = spacing.xs;
+        const extraH = hasFsBtn ? (btnH + gap) : 0;
+
         const panelW = Math.min(360, W - 32);
-        const panelH = Math.min(isEndless ? 280 : 320, H - 32);
+        const panelH = Math.min((isEndless ? 280 : 320) + extraH, H - 32);
         const panel = makePanel(this, W / 2, H / 2, panelW, panelH);
         panel.setScrollFactor(0);
 
@@ -95,17 +102,15 @@ export default class PauseScene extends Phaser.Scene {
         }
 
         if (infoParts.length > 0) {
-            const infoText = makeText(this, 0, isEndless ? -88 : -108, infoParts.join("  •  "), "clean", {
+            const infoOffsetY = hasFsBtn ? -26 : 0;
+            const infoText = makeText(this, 0, (isEndless ? -88 : -108) + infoOffsetY, infoParts.join("  •  "), "clean", {
                 fontSize: "13px",
                 color: colors.muted
             }).setOrigin(0.5);
             mainView.add(infoText);
         }
 
-        const btnW = 236;
-        const btnH = 44;
-        const gap = spacing.xs;
-        const startY = isEndless ? -40 : -58;
+        const startY = (isEndless ? -40 : -58) + (hasFsBtn ? -26 : 0);
 
         const resumeBtn = makeButton(this, 0, startY, "Resume", {
             w: btnW,
@@ -159,7 +164,32 @@ export default class PauseScene extends Phaser.Scene {
             }
         });
 
-        const quitY = startY + (btnH + gap) * (isEndless ? 2 : 3);
+        let fullscreenBtn = null;
+        if (hasFsBtn) {
+            const getFsLabel = () => (this.scale.isFullscreen ? "Exit Full" : "Fullscreen");
+            const fsIndex = isEndless ? 2 : 3;
+            fullscreenBtn = makeButton(this, 0, startY + (btnH + gap) * fsIndex, getFsLabel(), {
+                w: btnW,
+                h: btnH,
+                variant: "secondary",
+                onClick: () => {
+                    if (this.scale.isFullscreen) {
+                        this.scale.stopFullscreen();
+                    } else {
+                        this.scale.startFullscreen();
+                    }
+                }
+            });
+
+            this.onFullscreenChange = () => {
+                fullscreenBtn?.setLabel?.(getFsLabel());
+            };
+            this.scale.on("enterfullscreen", this.onFullscreenChange);
+            this.scale.on("leavefullscreen", this.onFullscreenChange);
+        }
+
+        const quitIndex = (isEndless ? 2 : 3) + (hasFsBtn ? 1 : 0);
+        const quitY = startY + (btnH + gap) * quitIndex;
         const quitConfirm = this.add.container(0, quitY);
         quitConfirm.setVisible(false);
 
@@ -196,10 +226,12 @@ export default class PauseScene extends Phaser.Scene {
         });
 
         quitConfirm.add([confirmPrompt, confirmYes, confirmNo]);
-        mainView.add(restartBtn
-            ? [resumeBtn, restartBtn, settingsBtn, quitBtn, quitConfirm]
-            : [resumeBtn, settingsBtn, quitBtn, quitConfirm]
-        );
+        const mainButtons = [resumeBtn];
+        if (restartBtn) mainButtons.push(restartBtn);
+        mainButtons.push(settingsBtn);
+        if (fullscreenBtn) mainButtons.push(fullscreenBtn);
+        mainButtons.push(quitBtn, quitConfirm);
+        mainView.add(mainButtons);
 
         // Scale panel in 0.95 -> 1
         const reduceFlashing = Boolean(getSetting("reduceFlashing"));
@@ -231,6 +263,11 @@ export default class PauseScene extends Phaser.Scene {
         this.input.keyboard?.on("keydown-P", onResumeKey);
         this.events.once("shutdown", () => {
             audioManager.setDucked(false);
+            if (this.onFullscreenChange) {
+                this.scale.off("enterfullscreen", this.onFullscreenChange);
+                this.scale.off("leavefullscreen", this.onFullscreenChange);
+                this.onFullscreenChange = null;
+            }
             this.scale.off("resize", onResize);
             if (typeof window !== "undefined") {
                 window.removeEventListener("resize", onResize);

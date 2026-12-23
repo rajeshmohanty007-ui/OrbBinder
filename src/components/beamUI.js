@@ -185,6 +185,7 @@ export default class BeamUI {
             0xffd27a,
             () => {
                 this.timer.hide();
+                this.scene?.tutorial?.onActionStart?.();
                 if (!this.scene?.sys?.isActive() || this.scene.isGameEnding) return;
                 if (this.beam.core) {
                     this.beamAnimation();
@@ -367,6 +368,7 @@ export default class BeamUI {
             variant: "primary",
             fontSize: "15px",
             onClick: () => {
+                if (this.scene?.tutorial && !this.scene.tutorial.canInteract('fire')) return;
                 if (!this.beam.core) {
                     this.textBubbleVfx.showText(
                         "Select a Core first",
@@ -380,6 +382,7 @@ export default class BeamUI {
                     );
                     return;
                 }
+                this.scene?.tutorial?.onActionStart?.();
                 this.selectionSystem.clearSelection();
                 this.timer.hide();
                 this.beamAnimation();
@@ -589,9 +592,23 @@ export default class BeamUI {
                 if (disabled) {
                     btn.hitZone?.disableInteractive();
                     btn.setAlpha(0.4);
+                    if (btn.sparkleEmitter) {
+                        btn.sparkleEmitter.setVisible(false);
+                        btn.sparkleEmitter.stop?.();
+                    }
                 } else {
                     btn.hitZone?.setInteractive({ useHandCursor: true });
                     btn.setAlpha(isSlotted ? 0.55 : (affordable ? 1 : 0.45));
+                    if (btn.sparkleEmitter) {
+                        if (getSetting("reduceFlashing")) {
+                            btn.sparkleEmitter.setVisible(false);
+                            btn.sparkleEmitter.stop?.();
+                        } else {
+                            btn.sparkleEmitter.setVisible(true);
+                            btn.sparkleEmitter.setAlpha((isSlotted || !affordable) ? 0.35 : 1);
+                            btn.sparkleEmitter.start?.();
+                        }
+                    }
                 }
                 btn.costTxt?.setColor(affordable ? colors.highlight : colors.fire);
             });
@@ -625,6 +642,7 @@ export default class BeamUI {
 
     rerollShop(row = 'all') {
         if (this.beamAnimationRunning || this.menuEnabled === false) return false;
+        if (this.scene?.tutorial && !this.scene.tutorial.canInteract('reroll', { row })) return false;
         const L = this.getStripLayout();
         if (gameState.rerollsUsed >= balance.maxRerollsPerTurn) {
             audioManager.playSfx(this.scene, "ui_error");
@@ -655,13 +673,16 @@ export default class BeamUI {
             this.partRender.refreshParticle(this.particles, false);
         }
         this.setMenuOptionsMuted(false);
+        this.scene?.tutorial?.onReroll?.(row);
         return true;
     }
 
     triggerCharge() {
         if (this.beamAnimationRunning || this.menuEnabled === false) return;
+        if (this.scene?.tutorial && !this.scene.tutorial.canInteract('charge')) return;
         if (gameState.player.charged || (gameState.player.stanceCounter ?? 0) > 0) return;
 
+        this.scene?.tutorial?.onActionStart?.();
         audioManager.playSfx(this.scene, "charge");
         this.selectionSystem.clearSelection();
         this.timer.hide();
@@ -1061,6 +1082,7 @@ export default class BeamUI {
     async beamAnimation() {
         if (this.beamAnimationRunning) return;
         if (!this.scene?.sys?.isActive() || this.scene.isGameEnding) return;
+        this.scene?.tutorial?.onActionStart?.();
         this.beamAnimationRunning = true;
         this.disable();
         const GameScene = this.scene.scene.get('GameScene');

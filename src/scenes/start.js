@@ -816,7 +816,7 @@ export default class StartScene extends Phaser.Scene {
                     if (!isAlive()) return;
 
                     if (!res.ok) {
-                        statusMsg.setColor(colors.danger).setText('Leaderboard unavailable').setY(viewCenterY - 22).setVisible(true);
+                        statusMsg.setColor(colors.danger).setText(res.error || 'Leaderboard is unavailable right now. Please try again later.').setY(viewCenterY - 22).setVisible(true);
                         retryBtn.setVisible(true);
                         return;
                     }
@@ -982,11 +982,7 @@ export default class StartScene extends Phaser.Scene {
 
                         textarea.disabled = false;
                         updateControls();
-                        if (res.status === 429) {
-                            statusText.setColor(colors.danger).setText('Too many requests. Please try again later.');
-                        } else {
-                            statusText.setColor(colors.danger).setText(res.error || 'Could not send feedback. Please try again.');
-                        }
+                        statusText.setColor(colors.danger).setText(res.error || 'Feedback is unavailable right now. Please try again later.');
                     }
                 });
                 sendBtn.setEnabled(false);

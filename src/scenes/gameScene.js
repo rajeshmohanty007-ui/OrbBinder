@@ -421,6 +421,7 @@ export default class GameScene extends Phaser.Scene {
             uiScene.beamUI.enable();
             uiScene.beamUI.timer.restart();
             uiScene.beamUI.shop.hideShop();
+            uiScene.tutorial?.onTurnStart?.();
         };
         this.events.off('enemy-attack-over');
         this.events.on('enemy-attack-over', this.onEnemyAttackOverHandler);

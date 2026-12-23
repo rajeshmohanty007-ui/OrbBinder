@@ -238,6 +238,7 @@ export default class Shop {
 
     buyItem(type, name) {
         if (this.scene.beamAnimationRunning || this.scene.menuEnabled === false) return false;
+        if (this.phaserScene?.tutorial && !this.phaserScene.tutorial.canInteract('tile', { type, name })) return false;
         if (this.scene.beam[type] === name) return true;
 
         const cost = this.getItemCost(name);
@@ -316,6 +317,7 @@ export default class Shop {
         const type = el.getData('slotType');
         const name = el.getData('slotName');
         if (!type || !name || this.scene.beam[type] !== name) return;
+        if (!silent && this.phaserScene?.tutorial && !this.phaserScene.tutorial.canInteract('refund', { type, name })) return;
 
         if (!silent) {
             audioManager.playSfx(this.phaserScene, "ui_click");
@@ -348,6 +350,9 @@ export default class Shop {
         this.scene.updateChargeButton?.();
         this.scene.updateSelectionStates?.();
         this.refreshAffordability();
+        if (!silent) {
+            this.phaserScene?.tutorial?.onPartRefunded?.(type, name);
+        }
     }
 
     formatEffects(effects) {

@@ -23,6 +23,7 @@ export default class selectionSystem {
      */
     handleTileTap(type, name, el) {
         if (this.scene.beamAnimationRunning || this.scene.menuEnabled === false) return;
+        if (this.scene.scene?.tutorial && !this.scene.scene.tutorial.canInteract('tile', { type, name })) return;
 
         if (this.isHighlighted(type, name)) {
             const bought = this.scene.shop.buyItem(type, name);
@@ -64,10 +65,12 @@ export default class selectionSystem {
 
         this.highlighted = { type, name, el };
         this.scene.shop.showDetails(name);
+        this.scene.scene?.tutorial?.onTilePreviewed?.(type, name, el);
     }
 
     previewHover(name) {
         if (this.scene.beamAnimationRunning || this.scene.menuEnabled === false) return;
+        if (this.scene.scene?.tutorial && !this.scene.scene.tutorial.canHoverTile?.(name)) return;
         this.scene.shop.showDetails(name);
     }
 

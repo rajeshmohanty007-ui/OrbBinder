@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import balance from "../data/balance.json";
 import { gameState } from "../data/gameState";
 import { getSetting } from "../ui/settings.js";
-import { colors, makeText } from "../ui/theme.js";
+import { colors, hexToInt, makeText } from "../ui/theme.js";
 import { isTouch } from "../utils/device.js";
 
 function shuffleArray(arr) {
@@ -99,6 +99,103 @@ export function rollCoreNames(
 export default class PartRender {
     constructor(scene) {
         this.scene = scene; // BeamUI
+        this.rowEmitters = { core: [], particle: [] };
+        this._shutdownBound = false;
+    }
+
+    ensureSparkleTexture(phaserScene) {
+        if (!phaserScene?.textures || phaserScene.textures.exists('tile_sparkle')) return;
+        const g = phaserScene.make.graphics({ x: 0, y: 0, add: false });
+        // Crisp small 4-point star (12x12) tinted per element
+        g.fillStyle(0xffffff, 1);
+        g.fillRect(5, 0, 2, 12);
+        g.fillRect(0, 5, 12, 2);
+        g.fillRect(4, 4, 4, 4);
+        g.generateTexture('tile_sparkle', 12, 12);
+        g.destroy();
+    }
+
+    bindShutdownOnce(phaserScene) {
+        if (this._shutdownBound || !phaserScene?.events) return;
+        this._shutdownBound = true;
+        phaserScene.events.once('shutdown', () => {
+            this.destroyEmitters();
+            this._shutdownBound = false;
+        });
+    }
+
+    destroyRowEmitters(type) {
+        const list = this.rowEmitters?.[type];
+        if (!Array.isArray(list) || list.length === 0) return;
+        for (const emitter of list) {
+            try {
+                emitter?.stop?.();
+                emitter?.destroy?.();
+            } catch {
+                // Ignore already-destroyed emitters
+            }
+        }
+        this.rowEmitters[type] = [];
+    }
+
+    destroyEmitters() {
+        this.destroyRowEmitters('core');
+        this.destroyRowEmitters('particle');
+    }
+
+    createEdgeSparkle(phaserScene, size, element) {
+        if (!phaserScene?.add?.particles || getSetting("reduceFlashing")) return null;
+        this.ensureSparkleTexture(phaserScene);
+        this.bindShutdownOnce(phaserScene);
+
+        const elHex = colors[element] || colors.highlight;
+        const elTint = hexToInt(elHex);
+        const pad = 1;
+        const maxC = Math.max(4, size - pad);
+        const badgeAvoidX = Math.max(4, size - 18);
+        const badgeAvoidY = Math.max(4, size - 16);
+
+        const emitter = phaserScene.add.particles(0, 0, 'tile_sparkle', {
+            x: 0,
+            y: 0,
+            lifespan: { min: 450, max: 850 },
+            frequency: 420,
+            quantity: 1,
+            speed: { min: 2, max: 6 },
+            angle: { min: 0, max: 360 },
+            scale: { values: [0, 0.85, 0], interpolation: 'linear' },
+            alpha: { values: [0, 0.95, 0], interpolation: 'linear' },
+            rotate: { min: 0, max: 90 },
+            tint: elTint,
+            blendMode: 'ADD',
+            emitZone: {
+                type: 'random',
+                source: {
+                    getRandomPoint: (vec) => {
+                        const edge = Math.floor(Math.random() * 4);
+                        if (edge === 0) {
+                            // Top edge
+                            vec.x = pad + Math.random() * Math.max(1, maxC - pad);
+                            vec.y = pad;
+                        } else if (edge === 1) {
+                            // Left edge
+                            vec.x = pad;
+                            vec.y = pad + Math.random() * Math.max(1, maxC - pad);
+                        } else if (edge === 2) {
+                            // Bottom edge (skip bottom-right cost number)
+                            vec.x = pad + Math.random() * Math.max(1, badgeAvoidX - pad);
+                            vec.y = maxC;
+                        } else {
+                            // Right edge (skip bottom-right cost number)
+                            vec.x = maxC;
+                            vec.y = pad + Math.random() * Math.max(1, badgeAvoidY - pad);
+                        }
+                        return vec;
+                    }
+                }
+            }
+        });
+        return emitter;
     }
 
     getSpecialTint(element) {
@@ -123,10 +220,6 @@ export default class PartRender {
         if (baseTint !== null) {
             icon.setTint(baseTint);
         }
-        if (type === 'core' && (meta?.cost ?? 0) >= 10 && !getSetting("reduceFlashing")) {
-            this.scene.textBubbleVfx.Breathe(icon);
-        }
-
         // Small cost number badge in bottom-right corner
         const costTxt = makeText(phaserScene, size - 3, size - 2, String(meta?.cost ?? 0), "number", {
             fontSize: isTouch ? "13px" : "11px",
@@ -139,7 +232,17 @@ export default class PartRender {
             .setInteractive({ useHandCursor: true });
         hit.setData('isOptionTile', true);
 
-        btn.add([icon, costTxt, hit]);
+        const children = [icon, costTxt, hit];
+        let sparkleEmitter = null;
+        if (type === 'core' && (meta?.cost ?? 0) >= 10 && !getSetting("reduceFlashing")) {
+            sparkleEmitter = this.createEdgeSparkle(phaserScene, size, meta?.element);
+            if (sparkleEmitter) {
+                children.splice(2, 0, sparkleEmitter);
+                this.rowEmitters[type]?.push(sparkleEmitter);
+            }
+        }
+
+        btn.add(children);
 
         btn.setData('partType', type);
         btn.setData('partName', name);
@@ -149,6 +252,7 @@ export default class PartRender {
         btn.icon = icon;
         btn.costTxt = costTxt;
         btn.hitZone = hit;
+        btn.sparkleEmitter = sparkleEmitter;
         btn.btnW = size;
         btn.btnH = size;
 
@@ -183,6 +287,7 @@ export default class PartRender {
         } else {
             this.scene.particleShopGen = (this.scene.particleShopGen ?? 0) + 1;
         }
+        this.destroyRowEmitters(type);
         container.removeAll(true);
 
         const layout = this.scene.getStripLayout?.() || { tileSize: 48, selGap: 6 };
@@ -196,6 +301,7 @@ export default class PartRender {
             container.add(btn);
         }
         this.scene.updateSelectionStates?.();
+        this.scene.scene?.tutorial?.onShopRefreshed?.(type);
     }
 
     refreshCore(part, isFirstDraw = false) {
@@ -207,7 +313,8 @@ export default class PartRender {
             isFirstDraw,
             isFirstDraw ? gameState.dormantElement : null
         );
-        this.refreshRow('core', picked);
+        const finalPicked = this.scene.scene?.tutorial?.overrideShopRoll?.('core', picked, isFirstDraw, part) || picked;
+        this.refreshRow('core', finalPicked);
     }
 
     refreshParticle(part, isFirstDraw = false) {
@@ -216,7 +323,8 @@ export default class PartRender {
             ? part.filter(name => this.scene.data.particle[name]?.element !== dormant)
             : part;
         const picked = shuffleArray(pool).slice(0, 4);
-        this.refreshRow('particle', picked);
+        const finalPicked = this.scene.scene?.tutorial?.overrideShopRoll?.('particle', picked, isFirstDraw, part) || picked;
+        this.refreshRow('particle', finalPicked);
     }
 
     refresh(isFirstDraw = false) {

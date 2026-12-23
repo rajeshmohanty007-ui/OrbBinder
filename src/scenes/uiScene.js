@@ -14,6 +14,7 @@ import { makePanel } from "../ui/uiKit.js";
 import { getCycleNumber } from "../data/endlessGenerator.js";
 import { endlessSync } from "../net/endlessSync.js";
 import { isTouch } from "../utils/device.js";
+import Tutorial from "../systems/tutorial.js";
 import audioManager from "../systems/audioManager.js";
 
 const ELEMENT_COLORS = {
@@ -496,8 +497,9 @@ export default class uiScene extends Phaser.Scene {
             const rightGapX = Math.round(((L.centerX + L.centerW * 0.5) + L.eFrameX) * 0.5);
             this.unrankedHudPanel.setPosition(rightGapX, L.centerY);
         }
-        this.specialBanner?.setPosition(L.centerX, L.centerY + L.centerH * 0.5 + 4);
-        this.dormantBadge?.setPosition(L.centerX, L.centerY + L.centerH * 0.5 + 32);
+        const subHudOffset = this.tutorial?.isActive?.() ? 48 : 0;
+        this.specialBanner?.setPosition(L.centerX, L.centerY + L.centerH * 0.5 + 4 + subHudOffset);
+        this.dormantBadge?.setPosition(L.centerX, L.centerY + L.centerH * 0.5 + 32 + subHudOffset);
         this.heroFeed?.container?.setPosition(Math.round(L.W * 0.12), Math.round(L.H * 0.36));
         this.enemyFeed?.container?.setPosition(Math.round(L.W * 0.78), Math.round(L.H * 0.36));
 
@@ -505,6 +507,7 @@ export default class uiScene extends Phaser.Scene {
             this.setupEnemyUI(gameState.enemy);
         }
         this.beamUI?.relayout?.();
+        this.tutorial?.relayout?.();
     }
 
     create() {
@@ -745,6 +748,7 @@ export default class uiScene extends Phaser.Scene {
 
         // Click/tap on empty space clears any highlighted option tile or open touch tooltip
         this.onEmptySpaceTap = (_pointer, currentlyOver) => {
+            if (this.tutorial?.isInputBlocked?.()) return;
             const hitTooltipKey = Array.isArray(currentlyOver)
                 ? currentlyOver.find(obj => obj?.getData?.('tooltipKey'))?.getData('tooltipKey')
                 : null;
@@ -812,6 +816,8 @@ export default class uiScene extends Phaser.Scene {
         this.onPlayerDead = () => {
             if (this.isGameEnding || !this.sys?.isActive()) return;
             this.isGameEnding = true;
+            this.tutorial?.destroy?.();
+            this.tutorial = null;
             this.beamUI?.disable();
             if (this.isEndless) {
                 endlessSync.markRunEnded();
@@ -876,6 +882,8 @@ export default class uiScene extends Phaser.Scene {
         }
 
         this.events.once('shutdown', () => {
+            this.tutorial?.destroy?.();
+            this.tutorial = null;
             this.clearEnemyUI();
             this.hpBar?.destroy();
             this.spBar?.destroy();
@@ -908,6 +916,20 @@ export default class uiScene extends Phaser.Scene {
         this.beamUI = new BeamUI(this);
         this.beamUI.container.setDepth(2);
 
+        this.tutorial = (!this.isEndless && Number(this.level) === 1) ? new Tutorial(this) : null;
+        if (this.tutorial) {
+            this.relayoutTopBar();
+        }
+        this.onSceneResume = () => {
+            this.tutorial?.onResume?.();
+        };
+        this.events.on('resume', this.onSceneResume);
+        this.events.once('shutdown', () => {
+            if (this.onSceneResume) {
+                this.events.off('resume', this.onSceneResume);
+            }
+        });
+
         this.onPlayerTurnStart = () => {
             gameState.turnInFight += 1;
             gameState.turnInLevel += 1;
@@ -927,6 +949,7 @@ export default class uiScene extends Phaser.Scene {
 
             gameState.specialTurn = rollSpecialTurn(gameState.turnInFight);
             gameState.advanceDormantElement();
+            this.tutorial?.prepareTurn?.();
             this.refreshCombatHUD();
         };
 
@@ -935,9 +958,11 @@ export default class uiScene extends Phaser.Scene {
             this.beamUI.open();
             this.setupEnemyUI(gameState.enemy);
             this.statusSystem.updateStatus(gameState.player, this.playerStatusBox);
+            this.tutorial?.onTurnStart?.();
         };
 
         this.endCombat = () => {
+            this.tutorial?.onCombatEnd?.();
             gameState.specialTurn = null;
             this.closeAllTooltips();
             this.beamUI.close();

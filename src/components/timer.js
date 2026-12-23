@@ -22,6 +22,10 @@ export default class Timer extends Phaser.GameObjects.Graphics {
     }
 
     start() {
+        if (this.scene?.tutorial?.shouldSuppressTimer?.()) {
+            this.hide();
+            return;
+        }
         this.running = true;
         this.setVisible(true);
         this.draw();
@@ -46,6 +50,10 @@ export default class Timer extends Phaser.GameObjects.Graphics {
     }
 
     restart() {
+        if (this.scene?.tutorial?.shouldSuppressTimer?.()) {
+            this.hide();
+            return;
+        }
         this.timer = 0;
         this.pulseTime = 0;
         this.lastTickSecond = null;

@@ -15,12 +15,11 @@
   },
   "rerollCost": 1,
   "maxRerollsPerTurn": 3,
-  "turnTimerSeconds": 15,
   "playerMaxHealth": 100,
   "playerMaxShield": 100,
   "playerAbsorption": 0.5,
   "shieldAbsorption": { "lowerLimit": 0.2, "upperLimit": 0.8, "baseline": 0.5 },
-  "resonanceMultiplier": 1.65,
+  "resonanceMultiplier": 1.45,
   "enrageStartTurn": 4,
   "enragePerTurn": 0.20,
   "statusDefaultDuration": 3,
@@ -44,10 +43,66 @@
   "recovery": { "shield": 45, "health": 4 },
   "enemyStatusAttacks": {
     "applyEveryNthHit": 2,
-    "fire":  { "type": "burn",         "value": 6,    "duration": 3, "for": "hero" },
+    "fire":  { "type": "burn",         "value": 9,    "duration": 2, "for": "hero" },
     "earth": { "type": "poison",       "value": 5,    "duration": 3, "for": "hero" },
     "water": { "type": "weaken",       "value": 0.75, "duration": 2, "for": "hero" },
     "wind":  { "type": "shield_drain", "value": 18,   "for": "hero" }
+  },
+  "statusRules": {
+    "burn": {
+      "defaultDuration": 2
+    },
+    "poison": {
+      "defaultDuration": 3,
+      "maxStacksEnemy": 3,
+      "maxStacksHero": 2,
+      "healMult": 0.5
+    },
+    "exposed": {
+      "defaultDuration": 2,
+      "absorptionPenalty": 0.2
+    },
+    "mired": {
+      "damageMult": 0.5
+    },
+    "scalded": {
+      "defaultDuration": 2
+    },
+    "regen": {
+      "defaultValue": 4,
+      "defaultDuration": 3
+    }
+  },
+  "reactions": {
+    "wildfire": {
+      "elements": ["fire", "wind"],
+      "label": "WILDFIRE",
+      "minBurnValue": 8,
+      "minBurnDuration": 2,
+      "burnMult": 2,
+      "color": "#ff6a2b"
+    },
+    "sandstorm": {
+      "elements": ["wind", "earth"],
+      "label": "SANDSTORM",
+      "shieldDamageMult": 2,
+      "exposedValue": 0.2,
+      "exposedDuration": 2,
+      "color": "#d9b45a"
+    },
+    "mire": {
+      "elements": ["earth", "water"],
+      "label": "MIRE",
+      "miredMult": 0.5,
+      "color": "#6aa872"
+    },
+    "steam": {
+      "elements": ["water", "fire"],
+      "label": "STEAM",
+      "cleanses": ["burn", "poison", "weaken"],
+      "scaldedDuration": 2,
+      "color": "#a8d8ff"
+    }
   },
   "variants": {
     "grunt":     {},

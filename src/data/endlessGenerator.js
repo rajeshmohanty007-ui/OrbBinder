@@ -1,15 +1,17 @@
 export const ENDLESS_CONSTANTS = Object.freeze({
     CYCLE_TIERS: Object.freeze([
-        "fodder",
-        "fodder",
-        "soldier",
-        "soldier",
-        "soldier",
-        "elite",
-        "soldier",
-        "elite",
-        "elite",
-        "boss"
+        "fodder", "fodder", "fodder", "soldier", "soldier",
+        "elite", "soldier", "soldier", "elite", "boss"
+    ]),
+    BLOCK_TIERS: Object.freeze([
+        // Kills 1-10: F F F S S E S S E B
+        Object.freeze(["fodder", "fodder", "fodder", "soldier", "soldier", "elite", "soldier", "soldier", "elite", "boss"]),
+        // Kills 11-20: F S E S E S E S E B
+        Object.freeze(["fodder", "soldier", "elite", "soldier", "elite", "soldier", "elite", "soldier", "elite", "boss"]),
+        // Kills 21-30: S E E S B E S E E B
+        Object.freeze(["soldier", "elite", "elite", "soldier", "boss", "elite", "soldier", "elite", "elite", "boss"]),
+        // Kills 31+: E E B E E B E E E B (repeats)
+        Object.freeze(["elite", "elite", "boss", "elite", "elite", "boss", "elite", "elite", "elite", "boss"])
     ]),
     CYCLE_LENGTH: 10,
     BASE_STATS: Object.freeze({
@@ -20,7 +22,7 @@ export const ENDLESS_CONSTANTS = Object.freeze({
     }),
     BASE_ABSORPTION: 0.548,
     STAT_BASE_SCALE: 0.85,
-    CYCLE_GROWTH: 1.07,
+    CYCLE_GROWTH: 1.10,
     ELEMENTS: Object.freeze(["fire", "wind", "earth", "water"]),
     VARIANTS: Object.freeze(["grunt", "tank", "striker", "resistant", "leech"]),
     BOSS_VARIANTS: Object.freeze(["grunt", "tank", "resistant", "leech"]),
@@ -46,7 +48,8 @@ export const ENDLESS_CONSTANTS = Object.freeze({
         boss: "Boss"
     }),
     RECOVERY_PCT: 0.15,
-    BOSS_RECOVERY_PCT: 0.5
+    BOSS_RECOVERY_PCT: 0.5,
+    BOSS_RECOVERY_PCT_LATE: 0.35
 });
 
 function hashSeedAndIndex(seed, index) {
@@ -78,6 +81,22 @@ export function getCycleNumber(fightIndex = 0) {
     return Math.floor(i / ENDLESS_CONSTANTS.CYCLE_LENGTH) + 1;
 }
 
+export function getTierForFight(fightIndex = 0) {
+    const i = Math.max(0, Math.floor(Number(fightIndex) || 0));
+    const blockIndex = Math.floor(i / ENDLESS_CONSTANTS.CYCLE_LENGTH);
+    const block = ENDLESS_CONSTANTS.BLOCK_TIERS[Math.min(blockIndex, ENDLESS_CONSTANTS.BLOCK_TIERS.length - 1)];
+    return block[i % ENDLESS_CONSTANTS.CYCLE_LENGTH];
+}
+
+export function getEndlessRecoveryPct(tier, fightIndex = 0) {
+    if (tier !== "boss") return ENDLESS_CONSTANTS.RECOVERY_PCT;
+    const i = Math.max(0, Math.floor(Number(fightIndex) || 0));
+    const blockIndex = Math.floor(i / ENDLESS_CONSTANTS.CYCLE_LENGTH);
+    return blockIndex < 2
+        ? ENDLESS_CONSTANTS.BOSS_RECOVERY_PCT
+        : ENDLESS_CONSTANTS.BOSS_RECOVERY_PCT_LATE;
+}
+
 export function getSeedElementOffset(seed) {
     return hashSeedAndIndex(seed, -1) % ENDLESS_CONSTANTS.ELEMENTS.length;
 }
@@ -85,7 +104,7 @@ export function getSeedElementOffset(seed) {
 export function generateEndlessEnemy(seed, fightIndex) {
     const i = Math.max(0, Math.floor(Number(fightIndex) || 0));
     const cycleIndex = Math.floor(i / ENDLESS_CONSTANTS.CYCLE_LENGTH);
-    const tier = ENDLESS_CONSTANTS.CYCLE_TIERS[i % ENDLESS_CONSTANTS.CYCLE_LENGTH];
+    const tier = getTierForFight(i);
     const base = ENDLESS_CONSTANTS.BASE_STATS[tier];
     const scale = ENDLESS_CONSTANTS.STAT_BASE_SCALE * Math.pow(ENDLESS_CONSTANTS.CYCLE_GROWTH, cycleIndex);
 

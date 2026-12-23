@@ -136,7 +136,6 @@ export default class BootScene extends Phaser.Scene {
             'ui_error',
             'option_select',
             'option_buy',
-            'timer_tick',
             'beam_fire',
             'charge',
             'hit_fire',

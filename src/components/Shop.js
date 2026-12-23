@@ -2,7 +2,9 @@ import Phaser from "phaser";
 import { colors, makeText } from "../ui/theme.js";
 import { makePanel } from "../ui/uiKit.js";
 import { getSetting } from "../ui/settings.js";
-import { isTouch } from "../utils/device.js";
+import { isTouch, isTouchPointer } from "../utils/device.js";
+import { gameState } from "../data/gameState.js";
+import { isEffectAllowedByRules } from "../data/logics/status.js";
 import audioManager from "../systems/audioManager.js";
 
 const ELEMENT_ICON_KEYS = {
@@ -18,7 +20,7 @@ function capWord(str) {
 }
 
 /**
- * Fixed Details Panel in the middle of the bottom strip + two-step purchase/refund handler.
+ * Fixed Details Panel in the middle of the bottom strip + one-tap purchase/refund handler.
  */
 export default class Shop {
     constructor(beamUI) {
@@ -45,7 +47,7 @@ export default class Shop {
             this.phaserScene,
             w / 2,
             h / 2,
-            "Tap an option to preview,\ntap again to buy",
+            "Hover or hold for details,\nclick or tap to buy",
             "clean",
             {
                 fontSize: isTouch ? "13px" : "12px",
@@ -286,10 +288,82 @@ export default class Shop {
         slotted.setData('slotType', type);
         slotted.setData('slotName', name);
         slotted.setInteractive({ useHandCursor: true });
-        slotted.on('pointerdown', (pointer, lx, ly, event) => {
+        let slotTouchGesture = null;
+        const cancelSlotTouch = () => {
+            if (!slotTouchGesture) return;
+            if (slotTouchGesture.timer) {
+                slotTouchGesture.timer.remove(false);
+                slotTouchGesture.timer = null;
+            }
+            slotTouchGesture.cancelled = true;
+        };
+        const clearSlotTouch = () => {
+            if (!slotTouchGesture) return;
+            if (slotTouchGesture.timer) {
+                slotTouchGesture.timer.remove(false);
+                slotTouchGesture.timer = null;
+            }
+            slotTouchGesture = null;
+        };
+        slotted.on('pointerover', (pointer) => {
+            if (isTouchPointer(pointer)) return;
+            this.scene.selectionSystem.previewHover(name);
+        });
+        slotted.on('pointerout', (pointer) => {
+            if (isTouchPointer(pointer)) {
+                if (slotTouchGesture && slotTouchGesture.pointerId === pointer.id && !slotTouchGesture.held) {
+                    cancelSlotTouch();
+                }
+                return;
+            }
+            this.scene.selectionSystem.endHover();
+        });
+        slotted.on('pointerdown', (pointer, _lx, _ly, event) => {
             event?.stopPropagation?.();
+            if (this.scene.beamAnimationRunning || this.scene.menuEnabled === false) return;
+            if (isTouchPointer(pointer)) {
+                clearSlotTouch();
+                const gesture = {
+                    pointerId: pointer.id,
+                    startX: pointer.x,
+                    startY: pointer.y,
+                    held: false,
+                    cancelled: false,
+                    timer: null
+                };
+                gesture.timer = this.phaserScene.time.delayedCall(350, () => {
+                    gesture.timer = null;
+                    if (slotTouchGesture !== gesture || gesture.cancelled) return;
+                    gesture.held = true;
+                    this.showDetails(name);
+                    audioManager.playSfx(this.phaserScene, "option_select");
+                });
+                slotTouchGesture = gesture;
+                return;
+            }
             this.refundItem(slotted);
         });
+        slotted.on('pointermove', (pointer) => {
+            if (!slotTouchGesture || slotTouchGesture.pointerId !== pointer.id || slotTouchGesture.held) return;
+            if (Math.hypot(pointer.x - slotTouchGesture.startX, pointer.y - slotTouchGesture.startY) > 14) {
+                cancelSlotTouch();
+            }
+        });
+        slotted.on('pointerup', (pointer, _lx, _ly, event) => {
+            if (!slotTouchGesture || slotTouchGesture.pointerId !== pointer.id) return;
+            const shouldRefund = !slotTouchGesture.cancelled && !slotTouchGesture.held;
+            clearSlotTouch();
+            if (shouldRefund) {
+                event?.stopPropagation?.();
+                this.refundItem(slotted);
+            }
+        });
+        slotted.on('pointerupoutside', (pointer) => {
+            if (slotTouchGesture && slotTouchGesture.pointerId === pointer.id) {
+                clearSlotTouch();
+            }
+        });
+        slotted.once('destroy', clearSlotTouch);
 
         this.scene.midContainer.add(slotted);
         if (!getSetting("reduceFlashing")) {
@@ -357,18 +431,28 @@ export default class Shop {
 
     formatEffects(effects) {
         if (!Array.isArray(effects) || effects.length === 0) return '';
-        return effects.map(ef => {
+        const visible = effects.filter(ef => isEffectAllowedByRules(ef, gameState.rules));
+        if (visible.length === 0) return '';
+        return visible.map(ef => {
             switch (ef.type) {
                 case 'cleanse':
                     return `Cleanse: ${(ef.removes || []).join(', ')}`;
                 case 'heal':
                     return `Heal +${ef.value}`;
+                case 'regen':
+                    return `Regen +${ef.value}/t (${ef.duration}t)`;
                 case 'spGain':
                     return `SP +${ef.value}`;
                 case 'burn':
                     return `Burn ${ef.value}/t (${ef.duration}t)`;
                 case 'poison':
-                    return `Poison ${ef.value}/t (${ef.duration}t)`;
+                    return `Poison ${ef.value}/t (${ef.duration}t, stacks, -50% heal)`;
+                case 'exposed':
+                    return `Exposed -${Math.round((ef.value ?? 0.2) * 100)}% absorb (${ef.duration}t)`;
+                case 'mired':
+                    return `Mired: next hit -50% DMG`;
+                case 'scalded':
+                    return `Scalded: no shield/regen/leech (${ef.duration}t)`;
                 case 'attack_up':
                     return `ATK +${ef.value}% (${ef.duration}t)`;
                 case 'attack_down':

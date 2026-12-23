@@ -82,6 +82,24 @@ class GameStateManager extends Phaser.Events.EventEmitter {
     }
 
     reset() {
+        this.rules = {
+            cores: null,
+            particles: null,
+            allowedReactions: Object.keys(balance.reactions || {}),
+            allowedStatuses: ["burn", "poison", "exposed", "mired", "scalded", "regen", "attack_up", "attack_down", "weaken", "ward"],
+            allowedVariants: Object.keys(balance.variants || { grunt: {} }),
+            allowHealing: true,
+            allowRegen: true,
+            allowCleanse: true,
+            allowWard: true,
+            allowEnemyStatuses: true,
+            allowSpecialTurns: true,
+            allowDormancy: true,
+            allowLegacy: true,
+            enrageStartTurn: balance.enrageStartTurn,
+            showElementCycle: false,
+            tutorialId: null
+        };
         this.turnInFight = 0;
         this.turnInLevel = 0;
         this.specialTurn = null;
@@ -105,6 +123,19 @@ class GameStateManager extends Phaser.Events.EventEmitter {
         this.enemy = buildEnemyState();
     }
 
+    setRules(rules) {
+        if (rules && typeof rules === "object") {
+            this.rules = { ...rules };
+        }
+        if (!this.rules.allowDormancy) {
+            this.dormantElement = null;
+            this.nextDormantElement = null;
+        }
+        if (!this.rules.allowSpecialTurns) {
+            this.specialTurn = null;
+        }
+    }
+
     setEnemy(enemyData, nextEnemyElement = null) {
         this.turnInFight = 0;
         this.specialTurn = null;
@@ -118,6 +149,12 @@ class GameStateManager extends Phaser.Events.EventEmitter {
     }
 
     advanceDormantElement(rng = Math.random) {
+        if (this.rules && this.rules.allowDormancy === false) {
+            this.dormantElement = null;
+            this.nextDormantElement = null;
+            this.emit('dormant-updated', { current: null, next: null });
+            return null;
+        }
         if (!this.nextDormantElement) {
             this.dormantElement = rollDormantElement(this.dormantElement, rng);
         } else {
@@ -132,6 +169,7 @@ class GameStateManager extends Phaser.Events.EventEmitter {
     }
 
     updateLegacy(coreElement) {
+        if (this.rules && this.rules.allowLegacy === false) return;
         if (!coreElement || !Object.prototype.hasOwnProperty.call(this.legacy, coreElement)) return;
         const prevTier = getLegacyTier(this.legacy[coreElement]);
         this.legacy[coreElement] += 1;

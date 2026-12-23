@@ -3,10 +3,79 @@ import { colors, spacing, makeText, refreshCleanTexts } from "../ui/theme.js";
 import { makePanel, makeButton, makeTitle } from "../ui/uiKit.js";
 import { buildSettingsContent } from "../ui/settingsPanel.js";
 import { getSetting } from "../ui/settings.js";
-import { getLevel } from "../data/levelLoader.js";
+import { getLevel, getLevelRules } from "../data/levelLoader.js";
 import { getCycleNumber } from "../data/endlessGenerator.js";
 import audioManager from "../systems/audioManager.js";
 import { isTouch } from "../utils/device.js";
+
+const GUIDE_PAGES = [
+    {
+        heading: "Basics & Element Cycle",
+        body: [
+            "Pick a Core (and optionally a Particle), then press FIRE.",
+            "Fire beats Wind • Wind beats Earth • Earth beats Water • Water beats Fire.",
+            "Counter element deals 1.5x damage; countered element deals 0.75x.",
+            "Matching Core + Particle triggers Resonance (1.45x damage).",
+            "Blue Shield absorbs hits before green HP takes damage."
+        ].join("\n\n")
+    },
+    {
+        heading: "Shop, Charge & Legacy",
+        body: [
+            "Coins buy beam parts each turn (capped at 20, or 30 while Charged).",
+            "Mouse: hover for details, click to buy. Touch: tap to buy, hold for details.",
+            "Tap a slotted part for a full refund. Reroll refreshes a row (max 3/turn).",
+            "CHARGE skips this turn: next beam 1.5x DMG & +1t status; take 0.6x DMG.",
+            "Legacy boosts repeated elements (dampened vs Elite/Boss), hurts countered ones.",
+            "Last Stance (<25% HP once/fight): +50% DMG, half taken, free rerolls."
+        ].join("\n\n")
+    },
+    {
+        heading: "Element Reactions",
+        body: [
+            "Mix two different elements in either order (core still sets advantage):",
+            "• Wildfire (Fire+Wind): ensures Burn >=8 (2t), doubles tick once.",
+            "• Sandstorm (Wind+Earth): 2x shield DMG (capped), applies Exposed (2t).",
+            "• Mire (Earth+Water): Mired — next attack with hits deals 50% DMG.",
+            "• Steam (Water+Fire): cleanses hero Burn/Poison/Weaken, applies Scalded (2t).",
+            "Fire+Earth and Water+Wind do not trigger a reaction."
+        ].join("\n\n")
+    },
+    {
+        heading: "Status Effects",
+        body: [
+            "• Burn: high HP damage over 2 turns.",
+            "• Poison: stacks & refreshes (3 enemy / 2 hero); cuts all healing by 50%.",
+            "• Exposed: shield absorbs 20% less for 2 turns.",
+            "• Mired: halves next attack with hits (ignores Charge/Guard); 0.35x floor.",
+            "• Scalded: blocks enemy shield gain, shield regen, and leech (2t).",
+            "• Regen: heals HP each turn (no Ward). • Ward: cuts next hit damage.",
+            "• Attack Up / Down & Weaken modify beam or enemy damage."
+        ].join("\n\n")
+    },
+    {
+        heading: "Enemy Types & Moves",
+        body: [
+            "Variants: Tank (thick shield + regen), Striker (high ATK, charges heavy),",
+            "Resistant (cuts its element & the one it beats), Leech (heals from DMG).",
+            "",
+            "Moves: Strike (1 hit) • Barrage (2 hits) • Pierce (ignores shield)",
+            "Hex (light hit + elemental status) • Guard (+shield) • Charge (prep heavy)",
+            "Heavy (massive hit — Charge or Mire to blunt it!)."
+        ].join("\n\n")
+    },
+    {
+        heading: "Special Rules & Endless",
+        body: [
+            "• Special Turns: Surge doubles an element's damage; Ward halves it.",
+            "• Dormant Element: excluded from the first shop roll (rerolls include all).",
+            "• Enrage: enemies deal +20% more damage per turn after enrage starts",
+            "  (turn 6 in Level 4, turn 4 in Level 5+ and Endless).",
+            "• Endless Mode: unlocks after clearing Level 5.",
+            "  Saves are kept safely even if locked."
+        ].join("\n\n")
+    }
+];
 
 export default class PauseScene extends Phaser.Scene {
     constructor() {
@@ -20,13 +89,13 @@ export default class PauseScene extends Phaser.Scene {
         this.scene.stop("PauseScene");
     }
 
-    restartLevel(levelNumber) {
+    restartLevel(levelNumber, replayTutorial = false) {
         audioManager.setDucked(false);
         const lvl = Number.isFinite(Number(levelNumber)) ? Number(levelNumber) : 1;
         this.scene.stop("GameScene");
         this.scene.stop("uiScene");
         this.scene.stop("PauseScene");
-        this.scene.start("GameScene", { level: lvl, levelData: getLevel(lvl) });
+        this.scene.start("GameScene", { level: lvl, levelData: getLevel(lvl), replayTutorial });
     }
 
     quitToMenu() {
@@ -39,7 +108,6 @@ export default class PauseScene extends Phaser.Scene {
 
     create() {
         audioManager.setDucked(true);
-        // Ensure PauseScene renders and captures input above uiScene and GameScene
         this.scene.bringToTop();
         this.input.setTopOnly(true);
 
@@ -55,37 +123,40 @@ export default class PauseScene extends Phaser.Scene {
         const enemyCurrent = Number.isFinite(gs?.enemyIndex) ? gs.enemyIndex + 1 : null;
         const enemyTotal = Array.isArray(gs?.enemyList) ? gs.enemyList.length : null;
         const coins = Number.isFinite(ui?.coinCount) ? ui.coinCount : null;
+        const hasReplay = Boolean(!isEndless && levelNum !== null && getLevelRules(levelNum)?.tutorialId);
 
-        // Screen-sized dim shade fading in over 150ms
         const shade = this.add.rectangle(W / 2, H / 2, W, H, 0x050811, 0);
         shade.setScrollFactor(0);
-        shade.setInteractive(); // Block clicks behind pause modal
-        this.tweens.add({
-            targets: shade,
-            alpha: 0.65,
-            duration: 150,
-            ease: "Sine.easeOut"
-        });
+        shade.setInteractive();
+        this.tweens.add({ targets: shade, alpha: 0.65, duration: 150, ease: "Sine.easeOut" });
 
         const hasFsBtn = Boolean(isTouch && this.scale.fullscreen?.available);
         const btnW = 236;
-        const btnH = 44;
-        const gap = spacing.xs;
-        const extraH = hasFsBtn ? (btnH + gap) : 0;
+        const btnH = 42;
+        const gap = Math.max(6, spacing.xs - 2);
+
+        const menuRows = [
+            "resume",
+            ...(isEndless ? [] : ["restart"]),
+            ...(hasReplay ? ["replay"] : []),
+            "guide",
+            "settings",
+            ...(hasFsBtn ? ["fullscreen"] : []),
+            "quit"
+        ];
 
         const panelW = Math.min(360, W - 32);
-        const panelH = Math.min((isEndless ? 280 : 320) + extraH, H - 32);
+        const panelH = Math.min(118 + menuRows.length * (btnH + gap), H - 20);
         const panel = makePanel(this, W / 2, H / 2, panelW, panelH);
         panel.setScrollFactor(0);
 
         const title = makeTitle(this, 0, -panelH / 2 + 6, "PAUSED", {
             w: 240,
-            h: 52,
-            fontSize: "28px"
+            h: 50,
+            fontSize: "26px"
         });
         panel.add(title);
 
-        // Main menu view inside panel
         const mainView = this.add.container(0, 0);
         panel.add(mainView);
 
@@ -101,46 +172,25 @@ export default class PauseScene extends Phaser.Scene {
             if (coins !== null) infoParts.push(`Coins: ${coins}`);
         }
 
+        const headerBottom = -panelH / 2 + 58;
         if (infoParts.length > 0) {
-            const infoOffsetY = hasFsBtn ? -26 : 0;
-            const infoText = makeText(this, 0, (isEndless ? -88 : -108) + infoOffsetY, infoParts.join("  •  "), "clean", {
+            const infoText = makeText(this, 0, headerBottom, infoParts.join("  •  "), "clean", {
                 fontSize: "13px",
                 color: colors.muted
             }).setOrigin(0.5);
             mainView.add(infoText);
         }
 
-        const startY = (isEndless ? -40 : -58) + (hasFsBtn ? -26 : 0);
-
-        const resumeBtn = makeButton(this, 0, startY, "Resume", {
-            w: btnW,
-            h: btnH,
-            variant: "primary",
-            onClick: () => this.resumeGame()
-        });
-
-        const restartBtn = isEndless
-            ? null
-            : makeButton(this, 0, startY + (btnH + gap), "Restart Level", {
-                w: btnW,
-                h: btnH,
-                variant: "secondary",
-                onClick: () => this.restartLevel(levelNum ?? 1)
-            });
-
+        // Settings panel
         const settingsPanelW = Math.min(440, W - 32);
         const settingsPanelH = Math.min(440, H - 24);
         const settingsPanel = makePanel(this, W / 2, H / 2, settingsPanelW, settingsPanelH);
-        settingsPanel.setScrollFactor(0);
-        settingsPanel.setVisible(false);
-
+        settingsPanel.setScrollFactor(0).setVisible(false);
         const settingsTitle = makeTitle(this, 0, -settingsPanelH / 2 + 6, "SETTINGS", {
             w: 240,
             h: 52,
             fontSize: "28px"
         });
-        settingsPanel.add(settingsTitle);
-
         const settingsContent = this.add.container(0, -18);
         buildSettingsContent(this, settingsContent, settingsPanelW - 24, 300, { showHeader: false });
         const settingsBackBtn = makeButton(this, 0, settingsPanelH / 2 - 38, "Back", {
@@ -152,88 +202,153 @@ export default class PauseScene extends Phaser.Scene {
                 panel.setVisible(true);
             }
         });
-        settingsPanel.add([settingsContent, settingsBackBtn]);
+        settingsPanel.add([settingsTitle, settingsContent, settingsBackBtn]);
 
-        const settingsBtn = makeButton(this, 0, startY + (btnH + gap) * (isEndless ? 1 : 2), "Settings", {
-            w: btnW,
-            h: btnH,
-            variant: "secondary",
-            onClick: () => {
-                panel.setVisible(false);
-                settingsPanel.setVisible(true);
-            }
+        // Guide panel listing every mechanic
+        const guidePanelW = Math.min(620, W - 28);
+        const guidePanelH = Math.min(420, H - 24);
+        const guidePanel = makePanel(this, W / 2, H / 2, guidePanelW, guidePanelH);
+        guidePanel.setScrollFactor(0).setVisible(false);
+        const guideTitle = makeTitle(this, 0, -guidePanelH / 2 + 6, "MECHANICS GUIDE", {
+            w: 300,
+            h: 50,
+            fontSize: "22px"
         });
-
-        let fullscreenBtn = null;
-        if (hasFsBtn) {
-            const getFsLabel = () => (this.scale.isFullscreen ? "Exit Full" : "Fullscreen");
-            const fsIndex = isEndless ? 2 : 3;
-            fullscreenBtn = makeButton(this, 0, startY + (btnH + gap) * fsIndex, getFsLabel(), {
-                w: btnW,
-                h: btnH,
-                variant: "secondary",
-                onClick: () => {
-                    if (this.scale.isFullscreen) {
-                        this.scale.stopFullscreen();
-                    } else {
-                        this.scale.startFullscreen();
-                    }
-                }
-            });
-
-            this.onFullscreenChange = () => {
-                fullscreenBtn?.setLabel?.(getFsLabel());
-            };
-            this.scale.on("enterfullscreen", this.onFullscreenChange);
-            this.scale.on("leavefullscreen", this.onFullscreenChange);
-        }
-
-        const quitIndex = (isEndless ? 2 : 3) + (hasFsBtn ? 1 : 0);
-        const quitY = startY + (btnH + gap) * quitIndex;
-        const quitConfirm = this.add.container(0, quitY);
-        quitConfirm.setVisible(false);
-
-        const quitBtn = makeButton(this, 0, quitY, isEndless ? "Save & Quit" : "Quit to Menu", {
-            w: btnW,
-            h: btnH,
-            variant: "danger",
-            onClick: () => {
-                quitBtn.setVisible(false);
-                quitConfirm.setVisible(true);
-            }
-        });
-
-        const confirmPrompt = makeText(this, -118, 0, isEndless ? "Quit to menu?" : "Lose this fight?", "clean", {
+        let guideIdx = 0;
+        const guideHeading = makeText(this, 0, -guidePanelH / 2 + 66, "", "pixel", {
+            fontSize: "18px",
+            color: colors.highlight
+        }).setOrigin(0.5);
+        const guideBody = makeText(this, 0, -6, "", "clean", {
+            fontSize: isTouch ? "13px" : "13px",
+            color: colors.text,
+            align: "left",
+            lineSpacing: 5,
+            wordWrap: { width: guidePanelW - 60 }
+        }).setOrigin(0.5);
+        const guidePageLabel = makeText(this, 0, guidePanelH / 2 - 76, "", "clean", {
             fontSize: "13px",
-            color: colors.danger
-        }).setOrigin(0, 0.5);
-
-        const confirmYes = makeButton(this, 44, 0, "Yes", {
-            w: 64,
-            h: 44,
-            variant: "danger",
-            onClick: () => this.quitToMenu()
-        });
-
-        const confirmNo = makeButton(this, 114, 0, "No", {
-            w: 64,
-            h: 44,
+            color: colors.muted
+        }).setOrigin(0.5);
+        const guidePrevBtn = makeButton(this, -140, guidePanelH / 2 - 76, "Prev", {
+            w: 108,
+            h: 40,
             variant: "secondary",
+            fontSize: "14px",
             onClick: () => {
-                quitConfirm.setVisible(false);
-                quitBtn.setVisible(true);
+                if (guideIdx > 0) {
+                    guideIdx -= 1;
+                    renderGuide();
+                }
             }
         });
+        const guideNextBtn = makeButton(this, 140, guidePanelH / 2 - 76, "Next", {
+            w: 108,
+            h: 40,
+            variant: "primary",
+            fontSize: "14px",
+            onClick: () => {
+                if (guideIdx < GUIDE_PAGES.length - 1) {
+                    guideIdx += 1;
+                    renderGuide();
+                }
+            }
+        });
+        const guideBackBtn = makeButton(this, 0, guidePanelH / 2 - 30, "Back", {
+            w: 132,
+            h: 38,
+            variant: "secondary",
+            fontSize: "14px",
+            onClick: () => {
+                guidePanel.setVisible(false);
+                panel.setVisible(true);
+            }
+        });
+        const renderGuide = () => {
+            const p = GUIDE_PAGES[guideIdx];
+            guideHeading.setText(p.heading);
+            guideBody.setText(p.body);
+            guidePageLabel.setText(`${guideIdx + 1} / ${GUIDE_PAGES.length}`);
+            guidePrevBtn.setEnabled(guideIdx > 0);
+            guideNextBtn.setEnabled(guideIdx < GUIDE_PAGES.length - 1);
+        };
+        renderGuide();
+        guidePanel.add([guideTitle, guideHeading, guideBody, guidePageLabel, guidePrevBtn, guideNextBtn, guideBackBtn]);
 
-        quitConfirm.add([confirmPrompt, confirmYes, confirmNo]);
-        const mainButtons = [resumeBtn];
-        if (restartBtn) mainButtons.push(restartBtn);
-        mainButtons.push(settingsBtn);
-        if (fullscreenBtn) mainButtons.push(fullscreenBtn);
-        mainButtons.push(quitBtn, quitConfirm);
-        mainView.add(mainButtons);
+        // Build main menu buttons dynamically
+        let curY = headerBottom + 36;
+        const mainNodes = [];
+        let fullscreenBtn = null;
+        let quitBtn = null;
+        let quitConfirm = null;
 
-        // Scale panel in 0.95 -> 1
+        for (const row of menuRows) {
+            if (row === "resume") {
+                mainNodes.push(makeButton(this, 0, curY, "Resume", {
+                    w: btnW, h: btnH, variant: "primary", onClick: () => this.resumeGame()
+                }));
+            } else if (row === "restart") {
+                mainNodes.push(makeButton(this, 0, curY, "Restart Level", {
+                    w: btnW, h: btnH, variant: "secondary", onClick: () => this.restartLevel(levelNum ?? 1, false)
+                }));
+            } else if (row === "replay") {
+                mainNodes.push(makeButton(this, 0, curY, "Replay Tutorial", {
+                    w: btnW, h: btnH, variant: "secondary", onClick: () => this.restartLevel(levelNum ?? 1, true)
+                }));
+            } else if (row === "guide") {
+                mainNodes.push(makeButton(this, 0, curY, "Guide", {
+                    w: btnW, h: btnH, variant: "secondary", onClick: () => {
+                        renderGuide();
+                        panel.setVisible(false);
+                        guidePanel.setVisible(true);
+                    }
+                }));
+            } else if (row === "settings") {
+                mainNodes.push(makeButton(this, 0, curY, "Settings", {
+                    w: btnW, h: btnH, variant: "secondary", onClick: () => {
+                        panel.setVisible(false);
+                        settingsPanel.setVisible(true);
+                    }
+                }));
+            } else if (row === "fullscreen") {
+                const getFsLabel = () => (this.scale.isFullscreen ? "Exit Full" : "Fullscreen");
+                fullscreenBtn = makeButton(this, 0, curY, getFsLabel(), {
+                    w: btnW, h: btnH, variant: "secondary", onClick: () => {
+                        if (this.scale.isFullscreen) this.scale.stopFullscreen();
+                        else this.scale.startFullscreen();
+                    }
+                });
+                this.onFullscreenChange = () => fullscreenBtn?.setLabel?.(getFsLabel());
+                this.scale.on("enterfullscreen", this.onFullscreenChange);
+                this.scale.on("leavefullscreen", this.onFullscreenChange);
+                mainNodes.push(fullscreenBtn);
+            } else if (row === "quit") {
+                quitConfirm = this.add.container(0, curY).setVisible(false);
+                quitBtn = makeButton(this, 0, curY, isEndless ? "Save & Quit" : "Quit to Menu", {
+                    w: btnW, h: btnH, variant: "danger", onClick: () => {
+                        quitBtn.setVisible(false);
+                        quitConfirm.setVisible(true);
+                    }
+                });
+                const confirmPrompt = makeText(this, -118, 0, isEndless ? "Quit to menu?" : "Lose this fight?", "clean", {
+                    fontSize: "13px", color: colors.danger
+                }).setOrigin(0, 0.5);
+                const confirmYes = makeButton(this, 44, 0, "Yes", {
+                    w: 64, h: btnH, variant: "danger", onClick: () => this.quitToMenu()
+                });
+                const confirmNo = makeButton(this, 114, 0, "No", {
+                    w: 64, h: btnH, variant: "secondary", onClick: () => {
+                        quitConfirm.setVisible(false);
+                        quitBtn.setVisible(true);
+                    }
+                });
+                quitConfirm.add([confirmPrompt, confirmYes, confirmNo]);
+                mainNodes.push(quitBtn, quitConfirm);
+            }
+            curY += btnH + gap;
+        }
+        mainView.add(mainNodes);
+
         const reduceFlashing = Boolean(getSetting("reduceFlashing"));
         panel.setAlpha(0);
         panel.setScale(reduceFlashing ? 1 : 0.95);
@@ -245,7 +360,6 @@ export default class PauseScene extends Phaser.Scene {
             ease: reduceFlashing ? "Sine.easeOut" : "Back.easeOut"
         });
 
-        // Esc or P resumes while paused
         const onResumeKey = () => this.resumeGame();
         const onResize = () => {
             const curW = this.scale.width;
@@ -253,12 +367,11 @@ export default class PauseScene extends Phaser.Scene {
             shade.setPosition(curW / 2, curH / 2).setSize(curW, curH);
             panel.setPosition(curW / 2, curH / 2);
             settingsPanel.setPosition(curW / 2, curH / 2);
+            guidePanel.setPosition(curW / 2, curH / 2);
             refreshCleanTexts(this);
         };
         this.scale.on("resize", onResize);
-        if (typeof window !== "undefined") {
-            window.addEventListener("resize", onResize);
-        }
+        if (typeof window !== "undefined") window.addEventListener("resize", onResize);
         this.input.keyboard?.on("keydown-ESC", onResumeKey);
         this.input.keyboard?.on("keydown-P", onResumeKey);
         this.events.once("shutdown", () => {
@@ -269,9 +382,7 @@ export default class PauseScene extends Phaser.Scene {
                 this.onFullscreenChange = null;
             }
             this.scale.off("resize", onResize);
-            if (typeof window !== "undefined") {
-                window.removeEventListener("resize", onResize);
-            }
+            if (typeof window !== "undefined") window.removeEventListener("resize", onResize);
             this.input.keyboard?.off("keydown-ESC", onResumeKey);
             this.input.keyboard?.off("keydown-P", onResumeKey);
         });

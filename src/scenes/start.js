@@ -8,6 +8,7 @@ import { getLeaderboard, sendFeedback } from "../net/api.js";
 import { getCycleNumber } from "../data/endlessGenerator.js";
 import { loadEndlessSave } from "../data/endlessStorage.js";
 import { endlessSync } from "../net/endlessSync.js";
+import { isEndlessUnlocked } from "../data/progression.js";
 import { isTouch } from "../utils/device.js";
 import { getRecords } from "../ui/records.js";
 import audioManager from "../systems/audioManager.js";
@@ -380,15 +381,34 @@ export default class StartScene extends Phaser.Scene {
             }
         }).setDepth(10));
 
+        const endlessUnlocked = isEndlessUnlocked();
         const endlessBtn = addHoverPop(makeButton(this, menuX, 244, 'Endless Mode', {
             w: btnW,
             h: 48,
             variant: 'secondary',
             fontSize: '17px',
             onClick: () => {
-                if (!this.isTransitioning) this.openEndlessPopup();
+                if (this.isTransitioning) return;
+                if (!isEndlessUnlocked()) {
+                    audioManager.playSfx(this, 'ui_error');
+                    this.tweens.add({
+                        targets: endlessBtn,
+                        x: { from: menuX - 4, to: menuX + 4 },
+                        duration: 45,
+                        yoyo: true,
+                        repeat: 3,
+                        onComplete: () => { endlessBtn.x = menuX; }
+                    });
+                    this.showEndlessLockedNotice(menuX, 214);
+                    return;
+                }
+                this.openEndlessPopup();
             }
         }).setDepth(10));
+        if (!endlessUnlocked) {
+            endlessBtn.setAlpha(0.45);
+            endlessBtn.labelText?.setColor(colors.muted);
+        }
 
         const howToBtn = addHoverPop(makeButton(this, menuX, 304, 'How to Play', {
             w: btnW,
@@ -528,7 +548,57 @@ export default class StartScene extends Phaser.Scene {
         }
     }
 
+    showEndlessLockedNotice(x, y) {
+        if (this.endlessLockToast?.active) {
+            this.endlessLockToast.destroy();
+        }
+        const toast = makeText(this, x, y, 'Clear level 5 to unlock', 'clean', {
+            fontSize: '13px',
+            fontStyle: 'bold',
+            color: colors.highlight,
+            backgroundColor: '#141a2bee',
+            padding: { x: 10, y: 5 }
+        }).setOrigin(0.5).setDepth(40);
+        this.endlessLockToast = toast;
+        this.tweens.add({
+            targets: toast,
+            y: y - 16,
+            alpha: { from: 1, to: 0 },
+            delay: 1100,
+            duration: 500,
+            onComplete: () => {
+                if (this.endlessLockToast === toast) this.endlessLockToast = null;
+                if (toast.active) toast.destroy();
+            }
+        });
+    }
+
     openEndlessPopup() {
+        if (!isEndlessUnlocked()) {
+            audioManager.playSfx(this, 'ui_error');
+            this.openPopup({
+                title: 'ENDLESS MODE',
+                width: 390,
+                height: 220,
+                buildContent: (content) => {
+                    const msg = makeText(
+                        this,
+                        0,
+                        10,
+                        'Clear level 5 to unlock\n\n(Any saved Endless run is kept safe.)',
+                        'clean',
+                        {
+                            fontSize: '15px',
+                            color: colors.text,
+                            align: 'center',
+                            lineSpacing: 6
+                        }
+                    ).setOrigin(0.5);
+                    content.add(msg);
+                }
+            });
+            return;
+        }
         this.openPopup({
             title: 'ENDLESS MODE',
             width: 390,
@@ -548,7 +618,7 @@ export default class StartScene extends Phaser.Scene {
                 const confirmView = this.add.container(0, 0).setVisible(false);
 
                 const beginNewRun = async () => {
-                    if (isStarting) return;
+                    if (isStarting || !isEndlessUnlocked()) return;
                     isStarting = true;
                     newGameBtn.setEnabled(false);
                     continueBtn.setEnabled(false);
@@ -559,7 +629,10 @@ export default class StartScene extends Phaser.Scene {
                     statusMsg.setColor(colors.muted).setText('Starting run...');
 
                     const save = await endlessSync.startNewRun();
-                    if (!isAlive()) return;
+                    if (!isAlive() || !save) {
+                        isStarting = false;
+                        return;
+                    }
 
                     this.closePopup();
                     this.scene.start('GameScene', {
@@ -574,7 +647,7 @@ export default class StartScene extends Phaser.Scene {
                     variant: 'primary',
                     fontSize: '16px',
                     onClick: () => {
-                        if (isStarting) return;
+                        if (isStarting || !isEndlessUnlocked()) return;
                         if (existingSave) {
                             mainView.setVisible(false);
                             confirmView.setVisible(true);
@@ -591,7 +664,7 @@ export default class StartScene extends Phaser.Scene {
                     variant: 'secondary',
                     fontSize: '16px',
                     onClick: () => {
-                        if (isStarting || !existingSave) return;
+                        if (isStarting || !existingSave || !isEndlessUnlocked()) return;
                         this.closePopup();
                         this.scene.start('GameScene', {
                             endless: true,
@@ -1189,12 +1262,22 @@ export default class StartScene extends Phaser.Scene {
             {
                 heading: 'Craft Your Beam',
                 icons: ['icon_fire', 'icon_water', 'icon_wind', 'icon_earth'],
-                body: 'Pick a Core, then optionally a Particle.\nEach part costs coins.\nTap once to preview, tap again to buy,\nthen press FIRE.'
+                body: 'Pick a Core, then optionally a Particle.\nEach part costs coins.\nClick or tap to buy (hover or hold for details),\nthen press FIRE.'
             },
             {
                 heading: 'Elemental Cycle',
                 cycle: ['icon_fire', 'icon_wind', 'icon_earth', 'icon_water'],
-                body: 'Fire beats Wind, Wind beats Earth,\nEarth beats Water, Water beats Fire.\n\nMatching Core and Particle elements\ngrants a Resonance damage bonus.'
+                body: 'Fire beats Wind, Wind beats Earth,\nEarth beats Water, Water beats Fire.\n\nMatching Core and Particle elements\ngrants Resonance (1.45x damage).'
+            },
+            {
+                heading: 'Element Reactions',
+                icons: ['icon_fire', 'icon_wind', 'icon_earth', 'icon_water'],
+                body: 'Mix two elements (either order) for a reaction:\nWildfire (Fire+Wind): Burn >=8 (2t) & 2x tick.\nSandstorm (Wind+Earth): 2x shield DMG & Exposed.\nMire (Earth+Water): Mired (next hit -50%).\nSteam (Water+Fire): Cleanse hero & Scalded (2t).\n(Fire+Earth and Water+Wind have none.)'
+            },
+            {
+                heading: 'Status Effects',
+                icons: ['icon_fire', 'icon_earth', 'icon_water', 'icon_wind'],
+                body: 'Burn: high damage over 2 turns.\nPoison: stacks (3 enemy / 2 hero), -50% healing.\nRegen: heals each turn (no Ward).\nExposed: -20% shield absorb • Mired: next hit 50%.\nScalded: blocks shield gain, regen & leech.\nHover (or hold on touch) status icons for details.'
             },
             {
                 heading: 'Reroll & Charge',
@@ -1202,9 +1285,9 @@ export default class StartScene extends Phaser.Scene {
                 body: 'Reroll swaps shop options (up to 3/turn).\nCharge gives up this turn to power up\nyour next beam, soften incoming hits,\nand raise your coin cap.'
             },
             {
-                heading: 'Legacy & Turn Timer',
+                heading: 'Legacy',
                 icons: ['icon_earth', 'icon_water'],
-                body: 'Using one Core element repeatedly builds\nits Legacy damage bonus.\n\nWatch the 15s turn timer: if it runs out,\na slotted Core fires automatically.'
+                body: 'Using one Core element repeatedly builds\nits Legacy damage bonus.'
             }
         ];
 

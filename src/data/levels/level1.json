@@ -1,62 +1,70 @@
-[
+{
+  "rules": {
+    "cores": ["pyro", "blaze", "magma", "flood", "aqua", "gale", "cyclone", "tornado", "litho", "stone"],
+    "particles": ["amber", "waves", "zephyr", "draft"],
+    "allowedReactions": [],
+    "allowedStatuses": [],
+    "allowedVariants": ["grunt"],
+    "allowHealing": false,
+    "allowRegen": false,
+    "allowCleanse": false,
+    "allowWard": false,
+    "allowEnemyStatuses": false,
+    "allowSpecialTurns": false,
+    "allowDormancy": false,
+    "allowLegacy": false,
+    "enrageStartTurn": null,
+    "showElementCycle": true,
+    "tutorialId": "l1"
+  },
+  "enemies": [
     {
-        "name": "Fodder",
-        "tier": "fodder",
-        "variant": "grunt",
-        "health": 70,
-        "shield": 35,
-        "element": "water",
-        "attack": 29,
-        "absorption": 0.5,
-        "reward": 4,
-        "moves": [
-            "strike"
-        ]
+      "name": "Fodder",
+      "tier": "fodder",
+      "variant": "grunt",
+      "health": 76,
+      "shield": 40,
+      "element": "water",
+      "attack": 30,
+      "absorption": 0.5,
+      "reward": 4,
+      "moves": ["strike"]
     },
     {
-        "name": "Fodder",
-        "tier": "fodder",
-        "variant": "grunt",
-        "health": 70,
-        "shield": 35,
-        "element": "fire",
-        "attack": 29,
-        "absorption": 0.5,
-        "reward": 4,
-        "moves": [
-            "strike"
-        ]
+      "name": "Fodder",
+      "tier": "fodder",
+      "variant": "grunt",
+      "health": 76,
+      "shield": 40,
+      "element": "fire",
+      "attack": 30,
+      "absorption": 0.5,
+      "reward": 4,
+      "moves": ["strike"]
     },
     {
-        "name": "Soldier",
-        "tier": "soldier",
-        "variant": "grunt",
-        "health": 110,
-        "shield": 60,
-        "element": "earth",
-        "attack": 36,
-        "absorption": 0.5,
-        "reward": 6,
-        "moves": [
-            "strike",
-            "barrage"
-        ]
+      "name": "Soldier",
+      "tier": "soldier",
+      "variant": "grunt",
+      "health": 114,
+      "shield": 64,
+      "element": "earth",
+      "attack": 38,
+      "absorption": 0.5,
+      "reward": 6,
+      "moves": ["strike", "barrage"]
     },
     {
-        "name": "Elite",
-        "tier": "elite",
-        "variant": "grunt",
-        "health": 170,
-        "shield": 100,
-        "element": "wind",
-        "attack": 48,
-        "absorption": 0.5,
-        "reward": 9,
-        "moves": [
-            "strike",
-            "pierce",
-            "hex",
-            "guard"
-        ]
+      "name": "Soldier",
+      "tier": "soldier",
+      "variant": "grunt",
+      "health": 132,
+      "shield": 72,
+      "element": "wind",
+      "attack": 42,
+      "absorption": 0.5,
+      "reward": 6,
+      "moves": ["charge", "heavy", "strike"]
     }
-]
+  ]
+}

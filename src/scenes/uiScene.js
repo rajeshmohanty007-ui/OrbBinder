@@ -46,6 +46,8 @@ export default class uiScene extends Phaser.Scene {
         } else {
             this.isEndless = false;
             this.level = (data && typeof data === "object") ? data.level : data;
+            this.levelRules = (data && typeof data === "object" && data.rules) ? data.rules : null;
+            this.replayTutorial = Boolean(data && typeof data === "object" && data.replayTutorial);
             this.endlessKills = 0;
             this.endlessCycle = 1;
             this.initialCoins = balance.startingCoins;
@@ -354,6 +356,7 @@ export default class uiScene extends Phaser.Scene {
         if (this.EhpBar) { this.EhpBar.destroy(); this.EhpBar = null; }
         if (this.EspBar) { this.EspBar.destroy(); this.EspBar = null; }
         if (this.enemyStatusBox) this.enemyStatusBox.removeAll(true);
+        this.statusSystem?.hideTooltip?.();
     };
 
     refreshCombatHUD = () => {
@@ -483,8 +486,13 @@ export default class uiScene extends Phaser.Scene {
         this.hpBar?.setLayout(pBarX, pHpY, L.barW, L.hpH);
         this.spBar?.setLayout(pBarX, pSpY, L.barW, L.spH);
         this.playerStatusBox?.setPosition(pBarX, L.pFrameY + L.pFrameH + 4);
-        this.chargedBadge?.setPosition(pBarX, L.pFrameY + L.pFrameH + (isTouch ? 28 : 26));
-        this.lastStanceBadge?.setPosition(pBarX, L.pFrameY + L.pFrameH + (isTouch ? 52 : 48));
+        this.enemyStatusBox?.setPosition(L.eFrameX + L.eFrameW - L.framePadX, L.eFrameY + L.eFrameH + 26);
+        this.statusSystem?.updateStatus(gameState.player, this.playerStatusBox);
+        if (gameState.enemy && this.enemyStatusBox?.scene) {
+            this.statusSystem?.updateStatus(gameState.enemy, this.enemyStatusBox, true);
+        }
+        this.chargedBadge?.setPosition(pBarX, L.pFrameY + L.pFrameH + (isTouch ? 42 : 38));
+        this.lastStanceBadge?.setPosition(pBarX, L.pFrameY + L.pFrameH + (isTouch ? 66 : 60));
 
         if (this.centerBar) {
             this.centerBar.setPosition(L.centerX, L.centerY);
@@ -497,9 +505,14 @@ export default class uiScene extends Phaser.Scene {
             const rightGapX = Math.round(((L.centerX + L.centerW * 0.5) + L.eFrameX) * 0.5);
             this.unrankedHudPanel.setPosition(rightGapX, L.centerY);
         }
-        const subHudOffset = this.tutorial?.isActive?.() ? 48 : 0;
+        const subHudOffset = this.tutorial?.guidedActive ? 48 : 0;
         this.specialBanner?.setPosition(L.centerX, L.centerY + L.centerH * 0.5 + 4 + subHudOffset);
         this.dormantBadge?.setPosition(L.centerX, L.centerY + L.centerH * 0.5 + 32 + subHudOffset);
+        if (this.elementCycleStrip) {
+            const cycleOffset = this.tutorial?.skipBtn?.active ? 64 : 18;
+            this.elementCycleStrip.setPosition(L.centerX, L.centerY + L.centerH * 0.5 + cycleOffset);
+            this.elementCycleStrip.setVisible(Boolean(gameState.rules?.showElementCycle));
+        }
         this.heroFeed?.container?.setPosition(Math.round(L.W * 0.12), Math.round(L.H * 0.36));
         this.enemyFeed?.container?.setPosition(Math.round(L.W * 0.78), Math.round(L.H * 0.36));
 
@@ -558,6 +571,36 @@ export default class uiScene extends Phaser.Scene {
         }).setOrigin(0.5, 0).setDepth(3);
         this.specialBanner.setVisible(false);
 
+        // Compact always-visible Element Cycle strip (shown when level JSON sets showElementCycle: true)
+        this.elementCycleStrip = this.add.container(L.centerX, L.centerY + L.centerH * 0.5 + 18).setDepth(3);
+        const cycleW = 172;
+        const cycleH = 26;
+        const cycleBg = this.add.graphics();
+        cycleBg.fillStyle(0x141a2b, 0.94);
+        cycleBg.fillRoundedRect(-cycleW / 2, -cycleH / 2, cycleW, cycleH, 5);
+        cycleBg.lineStyle(1, hexToInt(colors.panelEdge), 0.7);
+        cycleBg.strokeRoundedRect(-cycleW / 2, -cycleH / 2, cycleW, cycleH, 5);
+        this.elementCycleStrip.add(cycleBg);
+        const cycleSeq = ["icon_fire", "icon_wind", "icon_earth", "icon_water", "icon_fire"];
+        const cStep = 34;
+        const cStart = -((cycleSeq.length - 1) * cStep) / 2;
+        cycleSeq.forEach((key, idx) => {
+            const ix = cStart + idx * cStep;
+            if (this.textures.exists(key)) {
+                const ic = this.add.image(ix, 0, key).setOrigin(0.5).setDisplaySize(16, 16);
+                this.elementCycleStrip.add(ic);
+            }
+            if (idx < cycleSeq.length - 1) {
+                const arr = makeText(this, ix + cStep / 2, 0, ">", "clean", {
+                    fontSize: "11px",
+                    fontStyle: "bold",
+                    color: colors.highlight
+                }).setOrigin(0.5);
+                this.elementCycleStrip.add(arr);
+            }
+        });
+        this.elementCycleStrip.setVisible(Boolean(gameState.rules?.showElementCycle));
+
         // Shop Tide Dormant Element Indicator (not in first roll; rerolls include all elements)
         const dormantW = isTouch ? 216 : 172;
         const dormantH = isTouch ? 24 : 20;
@@ -611,7 +654,7 @@ export default class uiScene extends Phaser.Scene {
         this.dormantBadge.add([dormantBg, this.dormantCurIcon, dormantText, this.dormantNextLabel, this.dormantNextIcon, dormantHit, dormantTooltip]);
         this.dormantBadge.setVisible(false);
 
-        this.chargedBadge = makeText(this, pBarX, L.pFrameY + L.pFrameH + (isTouch ? 28 : 26), `CHARGED x${balance.charge.damageMult}`, "clean", {
+        this.chargedBadge = makeText(this, pBarX, L.pFrameY + L.pFrameH + (isTouch ? 42 : 38), `CHARGED x${balance.charge.damageMult}`, "clean", {
             fontSize: isTouch ? "13px" : "11px",
             fontStyle: 'bold',
             color: colors.water,
@@ -620,7 +663,7 @@ export default class uiScene extends Phaser.Scene {
         }).setDepth(2);
         this.chargedBadge.setVisible(false);
 
-        this.lastStanceBadge = makeText(this, pBarX, L.pFrameY + L.pFrameH + (isTouch ? 52 : 48), 'LAST STANCE', "clean", {
+        this.lastStanceBadge = makeText(this, pBarX, L.pFrameY + L.pFrameH + (isTouch ? 66 : 60), 'LAST STANCE', "clean", {
             fontSize: isTouch ? "13px" : "11px",
             fontStyle: 'bold',
             color: colors.fire,
@@ -639,6 +682,9 @@ export default class uiScene extends Phaser.Scene {
             }
             if (exceptKey !== 'variant') {
                 this.enemyVariantTooltip?.setVisible(false);
+            }
+            if (exceptKey !== 'status') {
+                this.statusSystem?.hideTooltip?.();
             }
         };
 
@@ -746,7 +792,7 @@ export default class uiScene extends Phaser.Scene {
             this.sys.game.canvas.style.touchAction = 'none';
         }
 
-        // Click/tap on empty space clears any highlighted option tile or open touch tooltip
+        // Click/tap on empty space clears any open details panel or touch tooltip
         this.onEmptySpaceTap = (_pointer, currentlyOver) => {
             if (this.tutorial?.isInputBlocked?.()) return;
             const hitTooltipKey = Array.isArray(currentlyOver)
@@ -755,7 +801,7 @@ export default class uiScene extends Phaser.Scene {
             if (!hitTooltipKey) {
                 this.closeAllTooltips();
             }
-            if (!this.beamUI?.selectionSystem?.highlighted) return;
+            if (!this.beamUI?.shop?.selectedName) return;
             const hitOption = Array.isArray(currentlyOver) && currentlyOver.some(obj => obj?.getData?.('isOptionTile'));
             if (!hitOption) {
                 this.beamUI.selectionSystem.clearSelection();
@@ -885,6 +931,7 @@ export default class uiScene extends Phaser.Scene {
             this.tutorial?.destroy?.();
             this.tutorial = null;
             this.clearEnemyUI();
+            this.statusSystem?.destroy?.();
             this.hpBar?.destroy();
             this.spBar?.destroy();
             this.scale.off('resize', this.onScaleResize);
@@ -916,10 +963,12 @@ export default class uiScene extends Phaser.Scene {
         this.beamUI = new BeamUI(this);
         this.beamUI.container.setDepth(2);
 
-        this.tutorial = (!this.isEndless && Number(this.level) === 1) ? new Tutorial(this) : null;
-        if (this.tutorial) {
-            this.relayoutTopBar();
-        }
+        this.tutorial = new Tutorial(this, {
+            tutorialId: this.isEndless ? null : (this.levelRules?.tutorialId ?? gameState.rules?.tutorialId ?? null),
+            level: this.isEndless ? null : this.level,
+            replayTutorial: this.replayTutorial
+        });
+        this.relayoutTopBar();
         this.onSceneResume = () => {
             this.tutorial?.onResume?.();
         };
@@ -947,7 +996,7 @@ export default class uiScene extends Phaser.Scene {
                 this.beamUI?.shop?.refreshAffordability?.();
             }
 
-            gameState.specialTurn = rollSpecialTurn(gameState.turnInFight);
+            gameState.specialTurn = rollSpecialTurn(gameState.turnInFight, Math.random, gameState.rules);
             gameState.advanceDormantElement();
             this.tutorial?.prepareTurn?.();
             this.refreshCombatHUD();

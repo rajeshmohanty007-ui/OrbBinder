@@ -40,10 +40,19 @@ export default class EnemyReact {
             const enemyDotTicks = tickDotDamageSync(gameState.enemy);
             if (enemyDotTicks.length > 0) {
                 if (uiScene?.sys?.isActive() && uiScene.enemyFeed) {
-                    for (const tick of enemyDotTicks) {
-                        const label = tick.type === "burn" ? "Burn" : "Poison";
-                        uiScene.enemyFeed.AddDamage(`${label} - ${tick.damage}`);
-                    }
+                    enemyDotTicks.forEach((tick, idx) => {
+                        const label = tick.type === "burn"
+                            ? (tick.doubled ? `Burn 2x -${tick.damage}` : `Burn -${tick.damage}`)
+                            : `Poison${tick.stacks > 1 ? ` x${tick.stacks}` : ""} -${tick.damage}`;
+                        uiScene.enemyFeed.AddDamage(label);
+                        this.scene.particles?.playStatusTick?.(enemy, tick.type, label, {
+                            flash: idx === 0,
+                            yOffset: -16 - idx * 18
+                        });
+                        if (tick.expired) {
+                            this.scene.particles?.playStatusExpired?.(enemy, tick.type, "expired");
+                        }
+                    });
                 }
                 gameState.emit('enemy-updated', gameState.enemy);
                 await delay(this.scene, 400);
@@ -221,7 +230,8 @@ export default class EnemyReact {
                 player: gameState.player,
                 enemy: gameState.enemy,
                 turnInFight: gameState.turnInFight,
-                skipEnemyDot: true
+                skipEnemyDot: true,
+                rules: gameState.rules
             });
             const shieldGain = (gameState.enemy?.shield ?? 0) - shieldBefore;
             const playerShieldAfter = gameState.player?.shield ?? 0;
@@ -255,14 +265,30 @@ export default class EnemyReact {
             }
 
             if (result.move === "guard" && uiScene?.sys?.isActive() && uiScene.enemyFeed) {
-                uiScene.enemyFeed.AddHealing(`GUARD +${result.guardShieldGain ?? 0} SP`);
+                if (result.scaldedBlocked) {
+                    uiScene.enemyFeed.AddDamage("SCALDED! NO GUARD");
+                } else {
+                    uiScene.enemyFeed.AddHealing(`GUARD +${result.guardShieldGain ?? 0} SP`);
+                }
             } else if ((result.chargeShieldGain ?? 0) > 0 && uiScene?.sys?.isActive() && uiScene.enemyFeed) {
                 uiScene.enemyFeed.AddHealing(`+${result.chargeShieldGain} SP`);
+            }
+
+            if (result.miredTriggered && enemy?.active) {
+                this.scene.particles?.playStatusTick?.(enemy, "mired", "MIRED -50%", { flash: true, yOffset: -20 });
+                this.scene.particles?.playStatusExpired?.(enemy, "mired", "expired");
+            }
+            if (result.scaldedBlocked && enemy?.active) {
+                this.scene.particles?.playStatusTick?.(enemy, "scalded", "SCALDED! BLOCKED", { flash: true, yOffset: -36 });
+            }
+            if (result.leechReducedByPoison && enemy?.active) {
+                this.scene.particles?.playStatusTick?.(enemy, "poison", "PSN -50% HEAL", { flash: false, yOffset: -42 });
             }
 
             if (uiScene?.sys?.isActive() && uiScene.heroFeed) {
                 if (result.wardTriggered) {
                     uiScene.heroFeed.AddHealing("WARD!");
+                    this.scene.particles?.playStatusTick?.(this.scene.hero, "ward", "WARD!", { flash: true, yOffset: -18 });
                 }
                 if (result.move === "pierce") {
                     uiScene.heroFeed.AddDamage("PIERCE!");
@@ -273,14 +299,56 @@ export default class EnemyReact {
                         const drained = applied.appliedValue ?? applied.value;
                         if (drained > 0) uiScene.heroFeed.AddDamage(`SP -${drained}`);
                     } else {
-                        uiScene.heroFeed.AddDamage(`${applied.type.toUpperCase()}!`);
+                        const badgeText = applied.type === "poison" && (applied.stacks ?? 1) > 1
+                            ? `POISON x${applied.stacks}!`
+                            : `${applied.type.toUpperCase()}!`;
+                        uiScene.heroFeed.AddDamage(badgeText);
+                        this.scene.particles?.playStatusApplied?.(this.scene.hero, applied.type, {
+                            labelOverride: badgeText,
+                            yOffset: -24
+                        });
                     }
                 }
                 if (Array.isArray(result.playerDotTicks)) {
-                    for (const tick of result.playerDotTicks) {
-                        const label = tick.type === "burn" ? "Burn" : "Poison";
-                        uiScene.heroFeed.AddDamage(`${label} - ${tick.damage}`);
-                    }
+                    result.playerDotTicks.forEach((tick, idx) => {
+                        const label = tick.type === "burn"
+                            ? `Burn -${tick.damage}`
+                            : `Poison${tick.stacks > 1 ? ` x${tick.stacks}` : ""} -${tick.damage}`;
+                        uiScene.heroFeed.AddDamage(label);
+                        this.scene.particles?.playStatusTick?.(this.scene.hero, tick.type, label, {
+                            flash: idx === 0,
+                            yOffset: -14 - idx * 18
+                        });
+                    });
+                }
+                if (Array.isArray(result.playerRegenTicks)) {
+                    result.playerRegenTicks.forEach((tick, idx) => {
+                        const amt = tick.amount ?? tick.healed ?? 0;
+                        const label = tick.reducedByPoison ? `Regen +${amt} (PSN)` : `Regen +${amt}`;
+                        uiScene.heroFeed.AddHealing(label);
+                        this.scene.particles?.playStatusTick?.(this.scene.hero, "regen", label, {
+                            flash: true,
+                            yOffset: -14 - (idx + (result.playerDotTicks?.length ?? 0)) * 18
+                        });
+                    });
+                }
+            }
+
+            // Expiry fade visuals for hero and enemy statuses that ended this turn
+            if (Array.isArray(result.expiredHeroStatuses)) {
+                const seenHero = new Set();
+                for (const type of result.expiredHeroStatuses) {
+                    if (seenHero.has(type)) continue;
+                    seenHero.add(type);
+                    this.scene.particles?.playStatusExpired?.(this.scene.hero, type, "expired");
+                }
+            }
+            if (Array.isArray(result.expiredEnemyStatuses)) {
+                const seenEnemy = new Set();
+                for (const type of result.expiredEnemyStatuses) {
+                    if (seenEnemy.has(type)) continue;
+                    seenEnemy.add(type);
+                    this.scene.particles?.playStatusExpired?.(enemy, type, "expired");
                 }
             }
 
@@ -303,7 +371,7 @@ export default class EnemyReact {
                         uiScene.statusSystem.updateStatus(gameState.player, uiScene.playerStatusBox);
                     }
                     if (uiScene.enemyStatusBox?.scene) {
-                        uiScene.statusSystem.updateStatus(gameState.enemy, uiScene.enemyStatusBox);
+                        uiScene.statusSystem.updateStatus(gameState.enemy, uiScene.enemyStatusBox, true);
                     }
                 }
                 uiScene.refreshCombatHUD?.();

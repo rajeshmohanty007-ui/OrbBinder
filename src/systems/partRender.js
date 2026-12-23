@@ -3,7 +3,7 @@ import balance from "../data/balance.json";
 import { gameState } from "../data/gameState";
 import { getSetting } from "../ui/settings.js";
 import { colors, hexToInt, makeText } from "../ui/theme.js";
-import { isTouch } from "../utils/device.js";
+import { isTouch, isTouchPointer } from "../utils/device.js";
 
 function shuffleArray(arr) {
     const copy = [...arr];
@@ -256,23 +256,93 @@ export default class PartRender {
         btn.btnW = size;
         btn.btnH = size;
 
-        // Desktop-only hover previews details in fixed panel without changing selection
+        // Mouse-only hover previews details; touch uses tap-to-buy on release and hold (~350ms) for details.
+        let touchGesture = null;
+        const cancelTouchGesture = () => {
+            if (!touchGesture) return;
+            if (touchGesture.timer) {
+                touchGesture.timer.remove(false);
+                touchGesture.timer = null;
+            }
+            touchGesture.cancelled = true;
+        };
+        const clearTouchGesture = () => {
+            if (!touchGesture) return;
+            if (touchGesture.timer) {
+                touchGesture.timer.remove(false);
+                touchGesture.timer = null;
+            }
+            touchGesture = null;
+        };
+
         hit.on('pointerover', (pointer) => {
-            if (pointer?.wasTouch) return;
+            if (isTouchPointer(pointer)) return;
             this.scene.selectionSystem.previewHover(name);
         });
 
         hit.on('pointerout', (pointer) => {
-            if (pointer?.wasTouch) return;
+            if (isTouchPointer(pointer)) {
+                if (touchGesture && touchGesture.pointerId === pointer.id && !touchGesture.held) {
+                    cancelTouchGesture();
+                }
+                return;
+            }
             this.scene.selectionSystem.endHover();
         });
 
-        // Two-step click/tap state flow (never depends on hover)
-        hit.on('pointerdown', (pointer, lx, ly, event) => {
+        hit.on('pointerdown', (pointer, _lx, _ly, event) => {
             event?.stopPropagation?.();
+            if (this.scene.beamAnimationRunning || this.scene.menuEnabled === false) return;
+
+            if (isTouchPointer(pointer)) {
+                clearTouchGesture();
+                const gesture = {
+                    pointerId: pointer.id,
+                    startX: pointer.x,
+                    startY: pointer.y,
+                    held: false,
+                    cancelled: false,
+                    timer: null
+                };
+                gesture.timer = phaserScene.time.delayedCall(350, () => {
+                    gesture.timer = null;
+                    if (touchGesture !== gesture || gesture.cancelled) return;
+                    gesture.held = true;
+                    this.scene.selectionSystem.showHoldDetails(type, name, btn);
+                });
+                touchGesture = gesture;
+                return;
+            }
+
             this.scene.pulseIconClick?.(btn);
             this.scene.selectionSystem.handleTileTap(type, name, btn);
         });
+
+        hit.on('pointermove', (pointer) => {
+            if (!touchGesture || touchGesture.pointerId !== pointer.id || touchGesture.held) return;
+            if (Math.hypot(pointer.x - touchGesture.startX, pointer.y - touchGesture.startY) > 14) {
+                cancelTouchGesture();
+            }
+        });
+
+        hit.on('pointerup', (pointer, _lx, _ly, event) => {
+            if (!touchGesture || touchGesture.pointerId !== pointer.id) return;
+            const shouldBuy = !touchGesture.cancelled && !touchGesture.held;
+            clearTouchGesture();
+            if (shouldBuy) {
+                event?.stopPropagation?.();
+                this.scene.pulseIconClick?.(btn);
+                this.scene.selectionSystem.handleTileTap(type, name, btn);
+            }
+        });
+
+        hit.on('pointerupoutside', (pointer) => {
+            if (touchGesture && touchGesture.pointerId === pointer.id) {
+                clearTouchGesture();
+            }
+        });
+
+        btn.once('destroy', clearTouchGesture);
 
         return btn;
     }

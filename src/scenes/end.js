@@ -9,6 +9,7 @@ import balance from "../data/balance.json";
 import { getCycleNumber } from "../data/endlessGenerator.js";
 import { deleteEndlessSave } from "../data/endlessStorage.js";
 import { endlessSync, NICKNAME_RE } from "../net/endlessSync.js";
+import { isEndlessUnlocked } from "../data/progression.js";
 import audioManager from "../systems/audioManager.js";
 
 const STAR_2_HP_PCT = 35;
@@ -554,6 +555,10 @@ export default class EndScene extends Phaser.Scene {
             variant: "primary",
             onClick: async () => {
                 if (isStartingNewRun) return;
+                if (!isEndlessUnlocked()) {
+                    this.goToStart();
+                    return;
+                }
                 isStartingNewRun = true;
                 newRunBtn.setEnabled(false);
                 menuBtn.setEnabled(false);
@@ -563,6 +568,10 @@ export default class EndScene extends Phaser.Scene {
 
                 const save = await endlessSync.startNewRun();
                 if (!isSceneAlive()) return;
+                if (!save) {
+                    this.goToStart();
+                    return;
+                }
                 this.scene.stop("GameScene");
                 this.scene.stop("uiScene");
                 this.scene.start("GameScene", { endless: true, save });

@@ -1,6 +1,14 @@
 import db from "../db.json";
 import balance from "../balance.json";
-import { applyEnemyStatusAttack, decrementAttackStatuses, tickDotDamageSync } from "./status";
+import {
+    applyEnemyStatusAttack,
+    decrementTurnStatuses,
+    getPoisonHealMult,
+    getReaction,
+    isEntityPoisoned,
+    tickDotDamageSync,
+    tickRegenSync
+} from "./status";
 
 /**
  * Look up the elemental damage multiplier for attackerElement vs defenderElement.
@@ -72,7 +80,8 @@ export function getDynamicAbsorbFraction(currentShield = 0, maxShield = 0, tweak
 /**
  * Roll a special turn (surge / ward) if turnInFight >= special.startTurn.
  */
-export function rollSpecialTurn(turnInFight, rng = Math.random) {
+export function rollSpecialTurn(turnInFight, rng = Math.random, rules = null) {
+    if (rules && rules.allowSpecialTurns === false) return null;
     if (turnInFight < balance.special.startTurn) return null;
     const elements = Object.keys(balance.elementMatrix);
     const element = elements[Math.floor(rng() * elements.length)];
@@ -97,7 +106,8 @@ export function calculateBeamDamage({
     charged = false,
     stanceCounter = 0,
     specialTurn = null,
-    legacy = {}
+    legacy = {},
+    rules = null
 }) {
     const coreData = core ? db.core[core] : null;
     if (!coreData) {
@@ -107,6 +117,8 @@ export function calculateBeamDamage({
             base: 0,
             particleBonus: 0,
             resonance: false,
+            reaction: null,
+            exposed: false,
             attackUp: false,
             weakened: false,
             charged: Boolean(charged),
@@ -168,12 +180,16 @@ export function calculateBeamDamage({
     const resistMult = isResistant ? balance.enemy.resistMult : 1;
     mult *= resistMult;
 
-    const legacyN = legacy[coreData.element] ?? 0;
-    const legacyMult = getBeamLegacyMultiplier(coreData.element, enemy.element, legacy, enemy.tier);
+    const allowLegacy = rules ? rules.allowLegacy !== false : true;
+    const legacyN = allowLegacy ? (legacy[coreData.element] ?? 0) : 0;
+    const legacyMult = allowLegacy
+        ? getBeamLegacyMultiplier(coreData.element, enemy.element, legacy, enemy.tier)
+        : 1;
     mult *= legacyMult;
 
     let specialMult = 1;
-    if (specialTurn && specialTurn.element === coreData.element) {
+    const allowSpecial = rules ? rules.allowSpecialTurns !== false : true;
+    if (allowSpecial && specialTurn && specialTurn.element === coreData.element) {
         specialMult = specialTurn.type === "surge" ? balance.special.surgeMult : balance.special.wardMult;
     }
     mult *= specialMult;
@@ -188,9 +204,20 @@ export function calculateBeamDamage({
         balance.enemy.maxAbsorption,
         balance.shieldAbsorption.upperLimit + variantBonus
     );
-    const absorbFraction = getDynamicAbsorbFraction(enemyShield, enemyMaxShield, enemyTweak, effectiveUpper);
-    const shieldDmg = Math.min(enemyShield, Math.round(final * absorbFraction));
-    const hpDmg = final - shieldDmg;
+    const isExposed = Boolean(enemy.status?.some(e => e.type === "exposed"));
+    const exposedPenalty = isExposed
+        ? (balance.statusRules?.exposed?.absorptionPenalty ?? 0.2)
+        : 0;
+    const baseAbsorbFraction = getDynamicAbsorbFraction(enemyShield, enemyMaxShield, enemyTweak, effectiveUpper);
+    const absorbFraction = exposedPenalty > 0
+        ? Math.max(balance.shieldAbsorption.lowerLimit, Math.min(effectiveUpper, baseAbsorbFraction - exposedPenalty))
+        : baseAbsorbFraction;
+    const reaction = getReaction(core, particle, rules);
+    const baseShieldDmg = Math.min(enemyShield, Math.round(final * absorbFraction));
+    const hpDmg = final - baseShieldDmg;
+    const shieldDmg = reaction?.id === "sandstorm"
+        ? Math.min(enemyShield, Math.round(baseShieldDmg * (reaction.shieldDamageMult ?? 2)))
+        : baseShieldDmg;
 
     return {
         core: core ?? null,
@@ -198,6 +225,8 @@ export function calculateBeamDamage({
         base,
         particleBonus,
         resonance,
+        reaction,
+        exposed: isExposed,
         attackUp,
         weakened,
         charged: Boolean(charged),
@@ -209,6 +238,7 @@ export function calculateBeamDamage({
         elementMult,
         absorbFraction,
         final,
+        baseShieldDmg,
         shieldDmg,
         hpDmg
     };
@@ -227,9 +257,13 @@ export function calculateEnemyAttack({
     phaseMult = 1,
     chargeTurn = false,
     stanceCounter = 0,
-    wardMult = 1
+    wardMult = 1,
+    miredMult = 1,
+    enrageStartTurn = balance.enrageStartTurn
 }) {
-    const enrage = 1 + balance.enragePerTurn * Math.max(0, turnInFight - balance.enrageStartTurn);
+    const enrage = (enrageStartTurn === null || enrageStartTurn === false || !Number.isFinite(Number(enrageStartTurn)))
+        ? 1
+        : 1 + balance.enragePerTurn * Math.max(0, turnInFight - Number(enrageStartTurn));
     let dmg = attack * enrage * phaseMult;
 
     const attackDownEffect = enemyStatus.find(e => e.type === "attack_down");
@@ -247,6 +281,9 @@ export function calculateEnemyAttack({
     }
     if (wardMult < 1) {
         takenMult *= wardMult;
+    }
+    if (miredMult < 1) {
+        takenMult *= miredMult;
     }
     const minFloor = balance.healWard?.floor ?? 0.35;
     if (takenMult < minFloor) {
@@ -292,14 +329,34 @@ export function getNextMove(enemy) {
     return enemy.moves[(enemy.turnK ?? 0) % enemy.moves.length];
 }
 
-function finalizeEnemyTurnStatuses({ player, enemy, triggeredLastStance, appliedWeakenThisTurn }) {
-    decrementAttackStatuses(player, enemy, { skipPlayerWeaken: appliedWeakenThisTurn });
+function finalizeEnemyTurnStatuses({
+    player,
+    enemy,
+    triggeredLastStance,
+    appliedWeakenThisTurn,
+    heroPoisonedAtStart = false,
+    miredTriggered = false,
+    wardTriggered = false
+}) {
+    const skipEnemyExposed = Boolean(enemy?._exposedAppliedThisTurn);
+    const { expiredHero, expiredEnemy } = decrementTurnStatuses(player, enemy, {
+        skipPlayerWeaken: appliedWeakenThisTurn,
+        skipEnemyExposed
+    });
 
     const playerDotTicks = tickDotDamageSync(player);
+    for (const tick of playerDotTicks) {
+        if (tick.expired) expiredHero.push(tick.type);
+    }
     if (triggeredLastStance) {
         player.health = Math.max(1, player.health);
     } else if (playerDotTicks.length > 0 && triggerLastStanceIfNeeded(player)) {
         triggeredLastStance = true;
+    }
+
+    const playerRegenTicks = tickRegenSync(player, { poisoned: heroPoisonedAtStart });
+    for (const tick of playerRegenTicks) {
+        if (tick.expired) expiredHero.push(tick.type);
     }
 
     if ((player.stanceCounter ?? 0) > 0) {
@@ -307,17 +364,27 @@ function finalizeEnemyTurnStatuses({ player, enemy, triggeredLastStance, applied
     }
     player.chargeTurn = false;
     if (Array.isArray(player.status)) {
-        player.status = player.status.filter(e => e.type !== "ward");
+        const hadWard = player.status.some(e => e.type === "ward");
+        if (hadWard) {
+            player.status = player.status.filter(e => e.type !== "ward");
+            if (!wardTriggered) expiredHero.push("ward");
+        }
+    }
+    if (miredTriggered && Array.isArray(enemy?.status)) {
+        enemy.status = enemy.status.filter(e => e.type !== "mired");
     }
 
-    return { playerDotTicks, triggeredLastStance };
+    return { playerDotTicks, playerRegenTicks, triggeredLastStance, expiredHero, expiredEnemy };
 }
 
-function executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks }) {
+function executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks, rules = null }) {
     enemy.turnK = (enemy.turnK ?? 0) + 1;
     const move = enemy.moves[(enemy.turnK - 1) % enemy.moves.length];
     const moveCfg = balance.enemyMoves?.[move] ?? {};
     const variantCfg = enemy.variantConfig ?? balance.variants?.[enemy.variant || "grunt"] ?? {};
+    const effectiveEnrageStart = rules && Object.prototype.hasOwnProperty.call(rules, "enrageStartTurn")
+        ? rules.enrageStartTurn
+        : balance.enrageStartTurn;
 
     const hadChargeTurn = Boolean(player.chargeTurn);
     const hadStance = (player.stanceCounter ?? 0) > 0;
@@ -325,10 +392,20 @@ function executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks }) {
     const wardMult = wardEntry?.value ?? 1;
     const hitList = Array.isArray(moveCfg.hits) ? moveCfg.hits : [];
     const wardTriggered = Boolean(wardEntry && hitList.length > 0);
+    const miredEntry = enemy.status?.find(e => e.type === "mired");
+    const miredMult = miredEntry ? (miredEntry.value ?? balance.statusRules?.mired?.damageMult ?? 0.5) : 1;
+    const miredTriggered = Boolean(miredEntry && hitList.length > 0);
+    const isScalded = Boolean(enemy.status?.some(e => e.type === "scalded"));
+    const enemyPoisoned = isEntityPoisoned(enemy);
+    const heroPoisonedAtStart = isEntityPoisoned(player);
+    let scaldedBlocked = false;
+    let leechReducedByPoison = false;
 
     let attacking = hitList.length > 0;
     let heavyWeak = "none";
-    let enrage = 1 + balance.enragePerTurn * Math.max(0, turnInFight - balance.enrageStartTurn);
+    let enrage = (effectiveEnrageStart === null || effectiveEnrageStart === false || !Number.isFinite(Number(effectiveEnrageStart)))
+        ? 1
+        : 1 + balance.enragePerTurn * Math.max(0, turnInFight - Number(effectiveEnrageStart));
     let attackDown = Boolean(enemy.status?.some(e => e.type === "attack_down"));
     let absorbFraction = balance.shieldAbsorption.lowerLimit;
     let dmg = 0;
@@ -366,7 +443,9 @@ function executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks }) {
                 phaseMult: hitEntry * moveMult,
                 chargeTurn: hadChargeTurn,
                 stanceCounter: player.stanceCounter ?? 0,
-                wardMult
+                wardMult,
+                miredMult,
+                enrageStartTurn: effectiveEnrageStart
             });
             enrage = atkResult.enrage;
             attackDown = atkResult.attackDown;
@@ -390,43 +469,71 @@ function executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks }) {
         }
 
         if (moveCfg.applyStatus) {
-            appliedPlayerStatus = applyEnemyStatusAttack(player, enemy);
+            appliedPlayerStatus = applyEnemyStatusAttack(player, enemy, rules);
             if (appliedPlayerStatus?.type === "weaken") {
                 appliedWeakenThisTurn = true;
             }
         }
 
         if (variantCfg.leechPct) {
-            leechHeal = Math.round(dmg * variantCfg.leechPct);
-            enemy.health = Math.min(enemy.maxHP, enemy.health + leechHeal);
+            if (isScalded) {
+                leechHeal = 0;
+                scaldedBlocked = true;
+            } else {
+                let rawLeech = Math.round(dmg * variantCfg.leechPct);
+                if (enemyPoisoned) {
+                    rawLeech = Math.round(rawLeech * getPoisonHealMult());
+                    leechReducedByPoison = true;
+                }
+                leechHeal = rawLeech;
+                enemy.health = Math.min(enemy.maxHP, enemy.health + leechHeal);
+            }
         }
     } else if (moveCfg.shieldGainPct) {
-        guardShieldGain = Math.round((enemy.maxShield ?? 0) * moveCfg.shieldGainPct);
-        enemy.shield = Math.min(enemy.maxShield ?? 0, (enemy.shield ?? 0) + guardShieldGain);
+        if (isScalded) {
+            guardShieldGain = 0;
+            scaldedBlocked = true;
+        } else {
+            guardShieldGain = Math.round((enemy.maxShield ?? 0) * moveCfg.shieldGainPct);
+            enemy.shield = Math.min(enemy.maxShield ?? 0, (enemy.shield ?? 0) + guardShieldGain);
+        }
     } else if (moveCfg.charge) {
         enemy.charging = true;
         heavyWeak = "charging";
-        const minChargeShield = Math.round(
-            (enemy.maxShield ?? 0) * (balance.enemy.strikerChargeShieldPct ?? 0.25)
-        );
-        const curShield = enemy.shield ?? 0;
-        if (curShield < minChargeShield) {
-            chargeShieldGain = minChargeShield - curShield;
-            enemy.shield = minChargeShield;
+        if (isScalded) {
+            chargeShieldGain = 0;
+            scaldedBlocked = true;
+        } else {
+            const minChargeShield = Math.round(
+                (enemy.maxShield ?? 0) * (balance.enemy.strikerChargeShieldPct ?? 0.25)
+            );
+            const curShield = enemy.shield ?? 0;
+            if (curShield < minChargeShield) {
+                chargeShieldGain = minChargeShield - curShield;
+                enemy.shield = minChargeShield;
+            }
         }
     }
 
     let regen = 0;
     if (variantCfg.shieldRegenPct) {
-        regen = Math.round(enemy.maxShield * variantCfg.shieldRegenPct);
-        enemy.shield = Math.min(enemy.maxShield, enemy.shield + regen);
+        if (isScalded) {
+            regen = 0;
+            scaldedBlocked = true;
+        } else {
+            regen = Math.round(enemy.maxShield * variantCfg.shieldRegenPct);
+            enemy.shield = Math.min(enemy.maxShield, enemy.shield + regen);
+        }
     }
 
     const endStatuses = finalizeEnemyTurnStatuses({
         player,
         enemy,
         triggeredLastStance,
-        appliedWeakenThisTurn
+        appliedWeakenThisTurn,
+        heroPoisonedAtStart,
+        miredTriggered,
+        wardTriggered
     });
 
     return {
@@ -444,11 +551,17 @@ function executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks }) {
         stance: hadStance,
         wardTriggered,
         wardMult,
+        miredTriggered,
+        scaldedBlocked,
+        leechReducedByPoison,
         triggeredLastStance: endStatuses.triggeredLastStance,
         leechHeal,
         regen,
         appliedPlayerStatus,
         playerDotTicks: endStatuses.playerDotTicks,
+        playerRegenTicks: endStatuses.playerRegenTicks,
+        expiredHeroStatuses: endStatuses.expiredHero,
+        expiredEnemyStatuses: endStatuses.expiredEnemy,
         attack: enemy.attack ?? 0,
         enrage,
         attackDown,
@@ -470,7 +583,7 @@ function executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks }) {
  * 6. Player burn/poison DOT ticks (straight to HP; clamped if Last Stance triggered this turn)
  * 7. Decrement stanceCounter, clear chargeTurn
  */
-export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnemyDot = false }) {
+export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnemyDot = false, rules = null }) {
     const enemyDotTicks = skipEnemyDot ? [] : tickDotDamageSync(enemy);
     if ((enemy.health ?? 0) <= 0) {
         return {
@@ -502,7 +615,7 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
     }
 
     if (enemy.moves?.length) {
-        return executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks });
+        return executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks, rules });
     }
 
     enemy.turnK = (enemy.turnK ?? 0) + 1;
@@ -547,6 +660,13 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
     const hadStance = (player.stanceCounter ?? 0) > 0;
     const wardEntry = player.status?.find(e => e.type === "ward");
     const wardMult = wardEntry?.value ?? 1;
+    const miredEntry = enemy.status?.find(e => e.type === "mired");
+    const miredMult = miredEntry ? (miredEntry.value ?? balance.statusRules?.mired?.damageMult ?? 0.5) : 1;
+    const isScalded = Boolean(enemy.status?.some(e => e.type === "scalded"));
+    const enemyPoisoned = isEntityPoisoned(enemy);
+    const heroPoisonedAtStart = isEntityPoisoned(player);
+    let scaldedBlocked = false;
+    let leechReducedByPoison = false;
 
     let enrage = 1;
     let attackDown = false;
@@ -559,8 +679,17 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
     let appliedPlayerStatus = null;
     let appliedWeakenThisTurn = false;
     const wardTriggered = Boolean(wardEntry && attacking);
+    const miredTriggered = Boolean(miredEntry && attacking);
+
+    if (variantCfg.cycle && phase === 2 && isScalded) {
+        chargeShieldGain = 0;
+        scaldedBlocked = true;
+    }
 
     if (attacking) {
+        const effectiveEnrageStart = rules && Object.prototype.hasOwnProperty.call(rules, "enrageStartTurn")
+            ? rules.enrageStartTurn
+            : balance.enrageStartTurn;
         const atkResult = calculateEnemyAttack({
             attack: enemy.attack ?? 0,
             turnInFight,
@@ -570,7 +699,9 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
             phaseMult,
             chargeTurn: hadChargeTurn,
             stanceCounter: player.stanceCounter ?? 0,
-            wardMult
+            wardMult,
+            miredMult,
+            enrageStartTurn: effectiveEnrageStart
         });
         enrage = atkResult.enrage;
         attackDown = atkResult.attackDown;
@@ -588,29 +719,47 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
 
         enemy.hitCount = (enemy.hitCount ?? 0) + 1;
         if (enemy.hitCount % balance.enemyStatusAttacks.applyEveryNthHit === 0) {
-            appliedPlayerStatus = applyEnemyStatusAttack(player, enemy);
+            appliedPlayerStatus = applyEnemyStatusAttack(player, enemy, rules);
             if (appliedPlayerStatus?.type === "weaken") {
                 appliedWeakenThisTurn = true;
             }
         }
 
         if (variantCfg.leechPct) {
-            leechHeal = Math.round(dmg * variantCfg.leechPct);
-            enemy.health = Math.min(enemy.maxHP, enemy.health + leechHeal);
+            if (isScalded) {
+                leechHeal = 0;
+                scaldedBlocked = true;
+            } else {
+                let rawLeech = Math.round(dmg * variantCfg.leechPct);
+                if (enemyPoisoned) {
+                    rawLeech = Math.round(rawLeech * getPoisonHealMult());
+                    leechReducedByPoison = true;
+                }
+                leechHeal = rawLeech;
+                enemy.health = Math.min(enemy.maxHP, enemy.health + leechHeal);
+            }
         }
     }
 
     let regen = 0;
     if (variantCfg.shieldRegenPct) {
-        regen = Math.round(enemy.maxShield * variantCfg.shieldRegenPct);
-        enemy.shield = Math.min(enemy.maxShield, enemy.shield + regen);
+        if (isScalded) {
+            regen = 0;
+            scaldedBlocked = true;
+        } else {
+            regen = Math.round(enemy.maxShield * variantCfg.shieldRegenPct);
+            enemy.shield = Math.min(enemy.maxShield, enemy.shield + regen);
+        }
     }
 
     const endStatuses = finalizeEnemyTurnStatuses({
         player,
         enemy,
         triggeredLastStance,
-        appliedWeakenThisTurn
+        appliedWeakenThisTurn,
+        heroPoisonedAtStart,
+        miredTriggered,
+        wardTriggered
     });
 
     return {
@@ -628,11 +777,17 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
         stance: hadStance,
         wardTriggered,
         wardMult,
+        miredTriggered,
+        scaldedBlocked,
+        leechReducedByPoison,
         triggeredLastStance: endStatuses.triggeredLastStance,
         leechHeal,
         regen,
         appliedPlayerStatus,
         playerDotTicks: endStatuses.playerDotTicks,
+        playerRegenTicks: endStatuses.playerRegenTicks,
+        expiredHeroStatuses: endStatuses.expiredHero,
+        expiredEnemyStatuses: endStatuses.expiredEnemy,
         attack: enemy.attack ?? 0,
         enrage,
         attackDown,

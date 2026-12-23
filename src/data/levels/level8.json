@@ -1,84 +1,82 @@
-[
+{
+  "rules": {
+    "cores": null,
+    "particles": null,
+    "allowedReactions": ["wildfire", "sandstorm", "mire", "steam"],
+    "allowedStatuses": ["burn", "poison", "exposed", "mired", "scalded", "regen", "attack_up", "attack_down", "weaken", "ward"],
+    "allowedVariants": ["grunt", "tank", "striker", "resistant", "leech"],
+    "allowHealing": true,
+    "allowRegen": true,
+    "allowCleanse": true,
+    "allowWard": true,
+    "allowEnemyStatuses": true,
+    "allowSpecialTurns": true,
+    "allowDormancy": true,
+    "allowLegacy": true,
+    "enrageStartTurn": 4,
+    "showElementCycle": false,
+    "tutorialId": null
+  },
+  "enemies": [
     {
-        "name": "Fodder",
-        "tier": "fodder",
-        "variant": "striker",
-        "health": 90,
-        "shield": 45,
-        "element": "fire",
-        "attack": 30,
-        "absorption": 0.584,
-        "reward": 4,
-        "moves": [
-            "strike"
-        ]
+      "name": "Fodder",
+      "tier": "fodder",
+      "variant": "striker",
+      "health": 90,
+      "shield": 45,
+      "element": "fire",
+      "attack": 30,
+      "absorption": 0.584,
+      "reward": 4,
+      "moves": ["strike"]
     },
     {
-        "name": "Soldier",
-        "tier": "soldier",
-        "variant": "tank",
-        "health": 141,
-        "shield": 77,
-        "element": "earth",
-        "attack": 38,
-        "absorption": 0.584,
-        "reward": 6,
-        "moves": [
-            "strike",
-            "barrage"
-        ]
+      "name": "Soldier",
+      "tier": "soldier",
+      "variant": "tank",
+      "health": 141,
+      "shield": 77,
+      "element": "earth",
+      "attack": 38,
+      "absorption": 0.584,
+      "reward": 6,
+      "moves": ["strike", "barrage"]
     },
     {
-        "name": "Elite",
-        "tier": "elite",
-        "variant": "resistant",
-        "health": 218,
-        "shield": 128,
-        "element": "wind",
-        "attack": 51,
-        "absorption": 0.584,
-        "reward": 9,
-        "moves": [
-            "strike",
-            "hex",
-            "barrage",
-            "guard"
-        ]
+      "name": "Elite",
+      "tier": "elite",
+      "variant": "resistant",
+      "health": 228,
+      "shield": 136,
+      "element": "wind",
+      "attack": 53,
+      "absorption": 0.584,
+      "reward": 9,
+      "moves": ["strike", "hex", "barrage", "guard"]
     },
     {
-        "name": "Elite",
-        "tier": "elite",
-        "variant": "leech",
-        "health": 218,
-        "shield": 128,
-        "element": "water",
-        "attack": 51,
-        "absorption": 0.584,
-        "reward": 9,
-        "moves": [
-            "strike",
-            "hex",
-            "pierce",
-            "guard"
-        ]
+      "name": "Elite",
+      "tier": "elite",
+      "variant": "leech",
+      "health": 228,
+      "shield": 136,
+      "element": "water",
+      "attack": 53,
+      "absorption": 0.584,
+      "reward": 9,
+      "moves": ["strike", "hex", "pierce", "guard"]
     },
     {
-        "name": "Boss",
-        "tier": "boss",
-        "variant": "grunt",
-        "health": 346,
-        "shield": 218,
-        "element": "fire",
-        "attack": 58,
-        "absorption": 0.584,
-        "reward": 14,
-        "moves": [
-            "barrage",
-            "charge",
-            "heavy",
-            "pierce",
-            "hex",
-            "guard"
-        ]
+      "name": "Boss",
+      "tier": "boss",
+      "variant": "grunt",
+      "health": 356,
+      "shield": 226,
+      "element": "fire",
+      "attack": 60,
+      "absorption": 0.584,
+      "reward": 14,
+      "moves": ["barrage", "charge", "heavy", "pierce", "hex", "guard"]
     }
-]
+  ]
+}

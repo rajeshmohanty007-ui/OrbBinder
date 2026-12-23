@@ -8,11 +8,11 @@ import { registerBeamAnimations } from "../Animations/BeamAnimation";
 import { getBeamConfig } from "../data/beamMapping";
 import db from "../data/db.json";
 import { gameState } from "../data/gameState";
-import { validateLevelElements } from "../data/levelLoader";
+import { getLevel, getLevelRules, normalizeLevelRules, validateLevelElements } from "../data/levelLoader";
+import { isEndlessUnlocked } from "../data/progression.js";
 import { ENEMY_ELEMENTS, getEnemyVisual } from "../utils/enemyVisual";
 import enemyAnims from "../data/enemyAnims.json";
 import VariantFx from "../vfx/variantFx";
-import level1 from "../data/levels/level1.json";
 import { generateEndlessEnemy, generateLocalSeed, getCycleNumber } from "../data/endlessGenerator";
 import { endlessSync } from "../net/endlessSync";
 import audioManager from "../systems/audioManager.js";
@@ -22,7 +22,14 @@ export default class GameScene extends Phaser.Scene {
         super('GameScene');
     }
     init(data) {
+        this.replayTutorial = Boolean(data?.replayTutorial);
         if (data && data.endless) {
+            if (!isEndlessUnlocked()) {
+                this.endlessBlocked = true;
+                this.isEndless = false;
+                return;
+            }
+            this.endlessBlocked = false;
             this.isEndless = true;
             this.endlessSave = data.save || null;
             this.endlessSeed = this.endlessSave?.seed ?? generateLocalSeed();
@@ -34,6 +41,7 @@ export default class GameScene extends Phaser.Scene {
             ];
             this.levelNumber = null;
         } else {
+            this.endlessBlocked = false;
             this.isEndless = false;
             this.endlessSave = null;
             this.endlessSeed = null;
@@ -43,12 +51,13 @@ export default class GameScene extends Phaser.Scene {
                 this.enemyList = data;
                 this.levelNumber = 1;
             } else if (data && data.levelData) {
-                this.enemyList = data.levelData;
+                this.enemyList = Array.isArray(data.levelData) ? data.levelData : data.levelData?.enemies;
                 this.levelNumber = data.level ?? 1;
             } else {
                 this.enemyList = null;
                 this.levelNumber = 1;
             }
+            this.levelRules = getLevelRules(this.levelNumber);
         }
         this.enemyIndex = 0;
         this.activePlayMs = 0;
@@ -105,22 +114,6 @@ export default class GameScene extends Phaser.Scene {
         beamE.setScale(0.5);
         beamE.play(anims.end);
         this.beamContainer.add(beamE);
-
-        const effects = [
-            ...(coreName ? db.core?.[coreName]?.effect || [] : []),
-            ...(particleName ? db.particle?.[particleName]?.effect || [] : [])
-        ];
-        const appliesBurn = effects.some(e => e.type === 'burn' && e.for !== 'hero');
-        const appliesPoison = effects.some(e => e.type === 'poison' && e.for !== 'hero');
-
-        if (appliesBurn && this.enemySprite?.active) {
-            this.hasActiveBurn = true;
-            this.particles.startBurn(this.enemySprite);
-        }
-        if (appliesPoison && this.enemySprite?.active) {
-            this.hasActivePoison = true;
-            this.particles.startPoison(this.enemySprite);
-        }
     }
     clearBeam() {
         if (this.beamContainer) {
@@ -262,6 +255,10 @@ export default class GameScene extends Phaser.Scene {
         registerBeamAnimations(this);
     }
     create() {
+        if (this.endlessBlocked) {
+            this.scene.start('StartScene');
+            return;
+        }
         // Initalisation
         this.particles = new Particles(this);
         this.variantFx = new VariantFx(this);
@@ -323,6 +320,7 @@ export default class GameScene extends Phaser.Scene {
                 endlessSync.attachActiveSave(this.endlessSave);
             }
             gameState.reset();
+            gameState.setRules(normalizeLevelRules(null));
             if (this.endlessSave) {
                 gameState.turnInLevel = this.endlessSave.turnInLevel ?? 0;
                 gameState.legacy = {
@@ -355,17 +353,23 @@ export default class GameScene extends Phaser.Scene {
             });
             this.scene.bringToTop('uiScene');
         } else {
-            this.scene.launch('uiScene', this.levelNumber);
-            this.scene.bringToTop('uiScene');
-
             if (!this.enemyList || !this.enemyList.length) {
-                this.enemyList = level1;
+                this.enemyList = getLevel(this.levelNumber ?? 1);
             }
+            this.levelRules = getLevelRules(this.levelNumber ?? 1);
             validateLevelElements(this.enemyList, this.levelNumber);
             this.enemyIndex = 0;
             gameState.reset();
+            gameState.setRules(this.levelRules);
             const nextEnemy = this.enemyList[this.enemyIndex + 1];
             gameState.setEnemy(this.enemyList[this.enemyIndex], nextEnemy?.element ?? null);
+
+            this.scene.launch('uiScene', {
+                level: this.levelNumber,
+                rules: this.levelRules,
+                replayTutorial: this.replayTutorial
+            });
+            this.scene.bringToTop('uiScene');
         }
         this.spawnEnemySprite(1920);
 
@@ -419,50 +423,18 @@ export default class GameScene extends Phaser.Scene {
             if (!this.sys?.isActive() || !this.enemySprite?.active || gameState.player.health <= 0 || uiScene.isGameEnding) return;
             uiScene.onPlayerTurnStart();
             uiScene.beamUI.enable();
-            uiScene.beamUI.timer.restart();
             uiScene.beamUI.shop.hideShop();
             uiScene.tutorial?.onTurnStart?.();
         };
         this.events.off('enemy-attack-over');
         this.events.on('enemy-attack-over', this.onEnemyAttackOverHandler);
 
-        // Continuous Status Effects VFX tracking
-        this.hasActiveBurn = false;
-        this.hasActivePoison = false;
-
-        this.checkEnemyStatusVFX = () => {
-            if (!this.enemySprite || !this.enemySprite.active) {
-                if (this.hasActiveBurn) {
-                    this.hasActiveBurn = false;
-                    this.particles.stopBurn(true);
-                }
-                if (this.hasActivePoison) {
-                    this.hasActivePoison = false;
-                    this.particles.stopPoison(true);
-                }
-                return;
-            }
-
-            const hasBurn = Boolean(gameState.enemy?.status?.some(s => s.type === 'burn'));
-            if (hasBurn !== this.hasActiveBurn) {
-                this.hasActiveBurn = hasBurn;
-                if (hasBurn) {
-                    this.particles.startBurn(this.enemySprite);
-                } else {
-                    this.particles.stopBurn();
-                }
-            }
-
-            const hasPoison = Boolean(gameState.enemy?.status?.some(s => s.type === 'poison'));
-            if (hasPoison !== this.hasActivePoison) {
-                this.hasActivePoison = hasPoison;
-                if (hasPoison) {
-                    this.particles.startPoison(this.enemySprite);
-                } else {
-                    this.particles.stopPoison();
-                }
-            }
+        // Continuous Status Effects VFX tracking (hero and enemy)
+        this.syncAllStatusVFX = () => {
+            this.particles?.syncEntityStatuses?.("enemy", this.enemySprite, gameState.enemy?.status || []);
+            this.particles?.syncEntityStatuses?.("hero", this.hero, gameState.player?.status || []);
         };
+        this.checkEnemyStatusVFX = this.syncAllStatusVFX;
 
         this.syncMusic = () => {
             const status = this.sys?.settings?.status;
@@ -475,10 +447,18 @@ export default class GameScene extends Phaser.Scene {
             gameState.off('enemy-updated', this.onEnemyUpdatedHandler);
         }
         this.onEnemyUpdatedHandler = () => {
-            this.checkEnemyStatusVFX();
+            this.syncAllStatusVFX();
             this.syncMusic();
         };
         gameState.on('enemy-updated', this.onEnemyUpdatedHandler);
+
+        if (this.onPlayerUpdatedHandler) {
+            gameState.off('player-updated', this.onPlayerUpdatedHandler);
+        }
+        this.onPlayerUpdatedHandler = () => {
+            this.syncAllStatusVFX();
+        };
+        gameState.on('player-updated', this.onPlayerUpdatedHandler);
         this.syncMusic();
 
         if (this.onLegacyTierUpHandler) {
@@ -493,6 +473,9 @@ export default class GameScene extends Phaser.Scene {
         this.events.once('shutdown', () => {
             if (this.onEnemyUpdatedHandler) {
                 gameState.off('enemy-updated', this.onEnemyUpdatedHandler);
+            }
+            if (this.onPlayerUpdatedHandler) {
+                gameState.off('player-updated', this.onPlayerUpdatedHandler);
             }
             if (this.onLegacyTierUpHandler) {
                 gameState.off('legacy-tier-up', this.onLegacyTierUpHandler);
@@ -510,8 +493,7 @@ export default class GameScene extends Phaser.Scene {
                 this.events.off('enemy-attack-over', this.onEnemyAttackOverHandler);
             }
             this.variantFx?.cleanup();
-            this.particles.stopBurn(true);
-            this.particles.stopPoison(true);
+            this.particles?.destroyAll?.();
             this.parallax?.destroy();
             if (Array.isArray(this.plantObjects)) {
                 this.plantObjects.forEach(p => p?.destroy?.());
@@ -610,13 +592,9 @@ export default class GameScene extends Phaser.Scene {
         this.hero.setDepth(10);
 
         this.variantFx?.cleanup();
+        this.particles?.clearSide?.("enemy", true);
         this.spawnEnemySprite(960 * (2 + index));
-
-        this.hasActiveBurn = false;
-        this.hasActivePoison = false;
-        this.particles?.stopBurn(true);
-        this.particles?.stopPoison(true);
-        this.checkEnemyStatusVFX();
+        this.syncAllStatusVFX?.();
 
         this.objectsConstruct(index);
         return true;

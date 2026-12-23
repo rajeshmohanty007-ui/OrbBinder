@@ -1,6 +1,12 @@
 import Phaser from "phaser";
 import { calculateBeamDamage, getLegacyTier, getBeamLegacyMultiplier } from "../data/logics/damageCalculator";
-import { updateStatus, applyImmediateEffects } from "../data/logics/status";
+import {
+    updateStatus,
+    applyImmediateEffects,
+    getReaction,
+    applyReactionPreDamage,
+    applyReactionPostDamage
+} from "../data/logics/status";
 import { coinMapping } from "../data/coinMapping";
 import { delay } from "../utils/delay";
 import { gameState } from "../data/gameState";
@@ -10,11 +16,11 @@ import Shop from "./Shop";
 import PartRender from "../systems/partRender";
 import MessageSystem from "../utils/MessegeSystem";
 import TextBubbleVfx from "../vfx/TextBubbleVfx";
-import Timer from "./timer";
 import { makePanel, makeButton } from "../ui/uiKit.js";
 import { colors, hexToInt, makeText } from "../ui/theme.js";
 import { getSetting } from "../ui/settings.js";
-import { ENDLESS_CONSTANTS } from "../data/endlessGenerator";
+import { getEndlessRecoveryPct } from "../data/endlessGenerator";
+import { getAllowedCores, getAllowedParticles } from "../data/levelLoader.js";
 import { endlessSync } from "../net/endlessSync";
 import { isTouch } from "../utils/device.js";
 import audioManager from "../systems/audioManager.js";
@@ -165,36 +171,13 @@ export default class BeamUI {
         this.coinLoad();
 
         this.data = this.scene.cache.json.get('db');
-        this.cores = ["pyro", "blaze", "magma", "litho", "stone", "flora", "gale", "cyclone", "tornado", "flood", "aqua", "hydro"];
-        this.particles = ["amber", "cinder", "ash", "waves", "foam", "rain", "zephyr", "gust", "draft", "leaves", "sand", "fossil"];
+        this.syncAllowedPools();
 
         this.textBubbleVfx = new TextBubbleVfx(this.scene);
         this.selectionSystem = new SelectionSystem(this);
         this.shop = new Shop(this);
         this.partRender = new PartRender(this);
         this.messageSystem = new MessageSystem(this.scene);
-
-        const L = this.getStripLayout();
-        this.timer = new Timer(
-            this.scene,
-            L.padX,
-            L.stripY - 5,
-            L.W - L.padX * 2,
-            4,
-            balance.turnTimerSeconds * 1000,
-            0xffd27a,
-            () => {
-                this.timer.hide();
-                this.scene?.tutorial?.onActionStart?.();
-                if (!this.scene?.sys?.isActive() || this.scene.isGameEnding) return;
-                if (this.beam.core) {
-                    this.beamAnimation();
-                } else {
-                    this.refundSlottedParts();
-                    this.scene.events.emit('Enemy-turn');
-                }
-            }
-        );
 
         this.buildUI();
     }
@@ -361,6 +344,26 @@ export default class BeamUI {
 
         this.damageReadout.add([this.drBg, this.drTitle, this.dmgValueText, this.dmgEffectText]);
 
+        // Reaction preview pill shown right above the damage readout before firing
+        this.reactionPreview = this.scene.add.container(L.estX, L.stripY - 8);
+        this.reactionPreview.setDepth(20);
+        this.reactionPreviewBg = this.scene.add.graphics();
+        this.reactionPreviewTitle = makeText(this.scene, 0, -22, "", "clean", {
+            fontSize: isTouch ? "12px" : "11px",
+            fontStyle: "bold",
+            color: colors.highlight
+        }).setOrigin(0.5);
+        this.reactionPreviewDesc = makeText(this.scene, 0, -9, "", "clean", {
+            fontSize: isTouch ? "11px" : "10px",
+            color: colors.text
+        }).setOrigin(0.5);
+        this.reactionPreview.add([
+            this.reactionPreviewBg,
+            this.reactionPreviewTitle,
+            this.reactionPreviewDesc
+        ]);
+        this.reactionPreview.setVisible(false);
+
         // Fire & Charge Buttons (pixel headline style, standard makeButton frame)
         this.fireBeamBtn = makeButton(this.scene, L.fireX, L.actionY, "FIRE", {
             w: L.fireW,
@@ -384,7 +387,6 @@ export default class BeamUI {
                 }
                 this.scene?.tutorial?.onActionStart?.();
                 this.selectionSystem.clearSelection();
-                this.timer.hide();
                 this.beamAnimation();
             }
         });
@@ -421,6 +423,7 @@ export default class BeamUI {
             this.particleSocketLabel,
             this.midContainer,
             this.damageReadout,
+            this.reactionPreview,
             this.fireBeamBtn,
             this.chargeBtn,
             this.shop.container,
@@ -431,15 +434,33 @@ export default class BeamUI {
         ]);
     }
 
+    syncAllowedPools() {
+        this.cores = getAllowedCores(gameState.rules);
+        this.particles = getAllowedParticles(gameState.rules);
+        const showLegacy = gameState.rules?.allowLegacy !== false;
+        this.legacySlotLabel?.setVisible(showLegacy);
+        this.legacyIconsContainer?.setVisible(showLegacy);
+        this.legacyHitZone?.setVisible(showLegacy);
+        if (this.legacyHitZone) {
+            if (showLegacy) this.legacyHitZone.setInteractive({ useHandCursor: true });
+            else this.legacyHitZone.disableInteractive();
+        }
+        if (!showLegacy) {
+            this.legacyTooltip?.setVisible(false);
+        }
+    }
+
     drawStripDecor(L) {
         const g = this.stripDecorGfx;
         if (!g) return;
         g.clear();
-        // Reserved Legacy socket box at far left
-        g.fillStyle(0x0b101d, 0.85);
-        g.fillRect(L.legacyX, L.legacyY, L.legacyW, L.legacyH);
-        g.lineStyle(1, hexToInt(colors.panelEdge), 0.35);
-        g.strokeRect(L.legacyX, L.legacyY, L.legacyW, L.legacyH);
+        // Reserved Legacy socket box at far left (only shown when Legacy is unlocked)
+        if (gameState.rules?.allowLegacy !== false) {
+            g.fillStyle(0x0b101d, 0.85);
+            g.fillRect(L.legacyX, L.legacyY, L.legacyW, L.legacyH);
+            g.lineStyle(1, hexToInt(colors.panelEdge), 0.35);
+            g.strokeRect(L.legacyX, L.legacyY, L.legacyW, L.legacyH);
+        }
 
         // Two beam sockets (Core + Particle) matching tileSize
         this.drawSocket(g, L.coreSocketX, L.socketY, L.socketSize);
@@ -461,6 +482,7 @@ export default class BeamUI {
         this.coreSocketLabel?.setPosition(L.coreSocketX, L.socketY + Math.round(L.socketSize * 0.5) + (isTouch ? 10 : 8));
         this.particleSocketLabel?.setPosition(L.particleSocketX, L.socketY + Math.round(L.socketSize * 0.5) + (isTouch ? 10 : 8));
         this.damageReadout?.setPosition(L.estX, L.estY);
+        this.reactionPreview?.setPosition(L.estX, L.stripY - 8);
         this.fireBeamBtn?.setPosition(L.fireX, L.actionY);
         this.chargeBtn?.setPosition(L.chargeX, L.actionY);
         this.refreshCoreBtn?.setPosition(L.rerollX, L.row1Y);
@@ -474,10 +496,6 @@ export default class BeamUI {
             else if (type === 'particle') child.setPosition(L.particleSocketX, L.socketY).setDisplaySize(L.socketSize, L.socketSize);
         });
 
-        if (this.timer) {
-            this.timer.setPosition(L.padX, L.stripY - 5);
-            this.timer.width = L.W - L.padX * 2;
-        }
         this.shop?.reposition?.();
     }
 
@@ -499,6 +517,41 @@ export default class BeamUI {
         return 0;
     }
 
+    updateReactionPreview(reaction) {
+        if (!this.reactionPreview) return;
+        if (!reaction) {
+            this.reactionPreview.setVisible(false);
+            return;
+        }
+        const shortEffects = {
+            wildfire: `Burn >=${reaction.minBurnValue ?? 8} (${reaction.minBurnDuration ?? 2}t) & 2x tick`,
+            sandstorm: `${reaction.shieldDamageMult ?? 2}x shield DMG • Exposed`,
+            mire: `Next hit ${Math.round((reaction.miredMult ?? 0.5) * 100)}% DMG`,
+            steam: `Cleanse • Scalded (${reaction.scaldedDuration ?? 2}t)`
+        };
+        const title = reaction.label || String(reaction.id || "").toUpperCase();
+        const desc = shortEffects[reaction.id] || "";
+        const colHex = reaction.color || colors.highlight;
+        this.reactionPreviewTitle.setText(title).setColor(colHex);
+        this.reactionPreviewDesc.setText(desc);
+
+        const padX = 10;
+        const w = Math.max(128, Math.ceil(Math.max(this.reactionPreviewTitle.width, this.reactionPreviewDesc.width) + padX * 2));
+        const h = 34;
+        this.reactionPreviewBg.clear();
+        this.reactionPreviewBg.fillStyle(0x0b101d, 0.96);
+        this.reactionPreviewBg.fillRoundedRect(-w / 2, -h, w, h, 5);
+        this.reactionPreviewBg.lineStyle(1.5, hexToInt(colHex), 0.95);
+        this.reactionPreviewBg.strokeRoundedRect(-w / 2, -h, w, h, 5);
+
+        const L = this.getStripLayout?.();
+        if (L) {
+            const clampedX = Math.max(w / 2 + 6, Math.min(L.W - w / 2 - 6, L.estX));
+            this.reactionPreview.setPosition(Math.round(clampedX), L.stripY - 6);
+        }
+        this.reactionPreview.setVisible(true);
+    }
+
     updateBeamPreview() {
         if (!this.dmgValueText) return;
         if (this.dmgCountTween) {
@@ -509,21 +562,28 @@ export default class BeamUI {
             this.dmgValueNum = 0;
             this.dmgValueText.setText("");
             this.dmgEffectText?.setVisible(false);
+            this.updateReactionPreview(null);
             this.damageReadout?.setAlpha(0.35);
             this.updateFireBeamButtonState();
             return;
         }
         this.damageReadout?.setAlpha(1);
+        const reaction = getReaction(this.beam.core, this.beam.particle, gameState.rules);
+        const previewStatus = reaction?.id === "steam"
+            ? (gameState.player.status || []).filter(e => !(reaction.cleanses || ["burn", "poison", "weaken"]).includes(e.type))
+            : gameState.player.status;
         const preview = calculateBeamDamage({
             core: this.beam.core,
             particle: this.beam.particle,
-            playerStatus: gameState.player.status,
+            playerStatus: previewStatus,
             enemy: gameState.enemy,
             charged: Boolean(gameState.player.charged),
             stanceCounter: gameState.player.stanceCounter,
             specialTurn: gameState.specialTurn,
-            legacy: gameState.legacy
+            legacy: gameState.legacy,
+            rules: gameState.rules
         });
+        this.updateReactionPreview(preview.reaction);
 
         const startVal = this.dmgValueNum ?? 0;
         const targetVal = preview.final;
@@ -664,6 +724,7 @@ export default class BeamUI {
         audioManager.playSfx(this.scene, "option_buy");
 
         this.selectionSystem.clearSelection();
+        this.syncAllowedPools();
         if (row === 'core') {
             this.partRender.refreshCore(this.cores, false);
         } else if (row === 'particle') {
@@ -685,7 +746,6 @@ export default class BeamUI {
         this.scene?.tutorial?.onActionStart?.();
         audioManager.playSfx(this.scene, "charge");
         this.selectionSystem.clearSelection();
-        this.timer.hide();
         this.disable();
         this.refundSlottedParts();
 
@@ -781,17 +841,17 @@ export default class BeamUI {
     }
 
     open() {
+        this.syncAllowedPools();
+        this.drawStripDecor(this.getStripLayout());
         this.setVisible(true);
         this.enable(true);
         this.updateLegacyIcons();
         this.updateBeamPreview();
-        this.timer.restart();
     }
 
     close() {
         this.setVisible(false);
         this.disable();
-        this.timer?.hide();
         this.selectionSystem?.clearSelection();
     }
 
@@ -893,6 +953,7 @@ export default class BeamUI {
     }
 
     enable(isFirstDraw = true) {
+        this.syncAllowedPools();
         this.menuEnabled = true;
         this.partRender.refresh(isFirstDraw);
         this.setMenuOptionsMuted(false);
@@ -902,14 +963,10 @@ export default class BeamUI {
         this.menuEnabled = false;
         this.setMenuOptionsMuted(true);
         this.selectionSystem?.clearSelection();
-        this.timer?.hide();
     }
 
     setVisible(visible) {
         this.container.setVisible(visible);
-        if (!visible) {
-            this.timer?.hide();
-        }
     }
 
     clearBeam() {
@@ -931,13 +988,34 @@ export default class BeamUI {
         const GameScene = this.scene.scene.get('GameScene');
         const shieldBefore = gameState.enemy.shield;
         const wasCharged = Boolean(gameState.player.charged);
+        const reaction = getReaction(this.beam.core, this.beam.particle, gameState.rules);
         const isPreDamageHeroEffect = (e) => e.for === "hero" && (e.type === "cleanse" || e.type === "attack_up");
 
-        await updateStatus(gameState.player, gameState.enemy, this.beam, {
+        const preApplied = await updateStatus(gameState.player, gameState.enemy, this.beam, {
             charged: wasCharged,
+            rules: gameState.rules,
             filter: isPreDamageHeroEffect
         });
-        await applyImmediateEffects(gameState.player, null, this.scene.heroFeed, null);
+        const steamPre = applyReactionPreDamage(gameState.player, reaction);
+        const preImmediate = await applyImmediateEffects(gameState.player, null, this.scene.heroFeed, null, { rules: gameState.rules });
+
+        const cleansedTypes = new Set(steamPre?.cleansed || []);
+        for (const ev of (preImmediate?.heroEvents || [])) {
+            if (ev.type === "cleanse" && Array.isArray(ev.cleansed)) {
+                ev.cleansed.forEach(t => cleansedTypes.add(t));
+            }
+        }
+        for (const t of cleansedTypes) {
+            GameScene?.particles?.playStatusExpired?.(GameScene.hero, t, "cleansed");
+        }
+        if (reaction?.id === "steam" && cleansedTypes.size > 0) {
+            this.scene.heroFeed?.AddHealing("CLEANSED!");
+        }
+        for (const item of (preApplied || [])) {
+            if (item.target === "hero" && item.type === "attack_up") {
+                GameScene?.particles?.playStatusApplied?.(GameScene.hero, "attack_up", { yOffset: -20 });
+            }
+        }
 
         const result = calculateBeamDamage({
             core: this.beam.core,
@@ -947,13 +1025,16 @@ export default class BeamUI {
             charged: wasCharged,
             stanceCounter: gameState.player.stanceCounter,
             specialTurn: gameState.specialTurn,
-            legacy: gameState.legacy
+            legacy: gameState.legacy,
+            rules: gameState.rules
         });
 
         if (balance.DEBUG_BALANCE) {
             console.table([{
                 core: result.core,
                 particle: result.particle,
+                reaction: result.reaction?.id ?? "none",
+                exposed: result.exposed,
                 base: result.base,
                 particleBonus: result.particleBonus,
                 resonance: result.resonance,
@@ -976,9 +1057,14 @@ export default class BeamUI {
         gameState.enemy.shield = Math.max(0, gameState.enemy.shield - result.shieldDmg);
         gameState.enemy.health = Math.max(0, gameState.enemy.health - result.hpDmg);
 
-        await updateStatus(gameState.player, gameState.enemy, this.beam, {
+        const hadWardBefore = Boolean(gameState.player.status?.some(e => e.type === "ward"));
+        const postApplied = await updateStatus(gameState.player, gameState.enemy, this.beam, {
             charged: wasCharged,
+            rules: gameState.rules,
             filter: (e) => !isPreDamageHeroEffect(e)
+        });
+        const reactionResult = applyReactionPostDamage(gameState.player, gameState.enemy, reaction, {
+            charged: wasCharged
         });
         const pendingBreakShield = (gameState.enemy.status || [])
             .filter(e => e.type === "break_shield")
@@ -987,7 +1073,66 @@ export default class BeamUI {
         if (shieldBefore > 0 && predictedEnemyShieldAfter < shieldBefore) {
             audioManager.playSfx(this.scene, predictedEnemyShieldAfter <= 0 ? "shield_break" : "shield_hit");
         }
-        await applyImmediateEffects(gameState.player, gameState.enemy, this.scene.heroFeed, this.scene.enemyFeed);
+        const postImmediate = await applyImmediateEffects(gameState.player, gameState.enemy, this.scene.heroFeed, this.scene.enemyFeed, { rules: gameState.rules });
+        const hasWardAfter = Boolean(gameState.player.status?.some(e => e.type === "ward"));
+
+        if (reaction) {
+            GameScene?.particles?.playReactionBurst?.(reaction, GameScene.enemySprite, GameScene.hero);
+        }
+
+        // Visual feedback for newly applied / stacked statuses on hero and enemy
+        const TIMED_VISUAL_TYPES = new Set(["burn", "poison", "attack_down", "regen", "exposed", "mired", "scalded", "attack_up"]);
+        let heroApplyIdx = 0;
+        let enemyApplyIdx = 0;
+        for (const item of (postApplied || [])) {
+            if (!TIMED_VISUAL_TYPES.has(item.type)) continue;
+            if (item.target === "hero") {
+                GameScene?.particles?.playStatusApplied?.(GameScene.hero, item.type, {
+                    yOffset: -14 - heroApplyIdx * 18
+                });
+                heroApplyIdx += 1;
+            } else {
+                if (reaction?.id === "wildfire" && item.type === "burn") {
+                    continue;
+                }
+                const labelOverride = item.type === "poison" && (item.stacks ?? 1) > 1
+                    ? `POISON x${item.stacks}`
+                    : null;
+                GameScene?.particles?.playStatusApplied?.(GameScene.enemySprite, item.type, {
+                    labelOverride,
+                    yOffset: -14 - enemyApplyIdx * 18
+                });
+                enemyApplyIdx += 1;
+            }
+        }
+        if (reaction?.id === "wildfire" && reactionResult?.applied?.includes("burn")) {
+            const label = reactionResult.doubled
+                ? `BURN 2x (${reactionResult.value}/t)`
+                : `BURN (${reactionResult.value}/t)`;
+            GameScene?.particles?.playStatusApplied?.(GameScene.enemySprite, "burn", {
+                labelOverride: label,
+                yOffset: -14 - enemyApplyIdx * 18
+            });
+            enemyApplyIdx += 1;
+        } else if (Array.isArray(reactionResult?.applied)) {
+            for (const type of reactionResult.applied) {
+                GameScene?.particles?.playStatusApplied?.(GameScene.enemySprite, type, {
+                    yOffset: -14 - enemyApplyIdx * 18
+                });
+                enemyApplyIdx += 1;
+            }
+        }
+        if (!hadWardBefore && hasWardAfter) {
+            GameScene?.particles?.playStatusApplied?.(GameScene.hero, "ward", {
+                yOffset: -14 - heroApplyIdx * 18
+            });
+        }
+        if (postImmediate?.heroEvents?.some(e => e.type === "heal" && e.reducedByPoison)) {
+            GameScene?.particles?.playStatusTick?.(GameScene.hero, "poison", "PSN -50% HEAL", {
+                flash: false,
+                yOffset: -36
+            });
+        }
 
         if (gameState.enemy.charging && shieldBefore > 0 && gameState.enemy.shield <= 0) {
             gameState.enemy.charging = false;
@@ -1020,6 +1165,7 @@ export default class BeamUI {
         }
         const GameScene = this.scene.scene.get('GameScene');
         GameScene?.variantFx?.cleanup();
+        GameScene?.particles?.clearSide?.("enemy", true);
         if (GameScene?.enemySprite?.active) {
             GameScene.enemySprite.destroy();
         }
@@ -1046,9 +1192,7 @@ export default class BeamUI {
         const maxHP = gameState.player.maxHP ?? balance.playerMaxHealth;
 
         if (GameScene?.isEndless) {
-            const pct = tier === "boss"
-                ? ENDLESS_CONSTANTS.BOSS_RECOVERY_PCT
-                : ENDLESS_CONSTANTS.RECOVERY_PCT;
+            const pct = getEndlessRecoveryPct(tier, GameScene.endlessKills ?? 0);
             const spGain = Math.round(maxShield * pct);
             const hpGain = Math.round(maxHP * pct);
             gameState.player.shield = Math.min(maxShield, gameState.player.shield + spGain);
@@ -1128,7 +1272,5 @@ export default class BeamUI {
         }
     }
 
-    update(time, delta) {
-        this.timer.update(time, delta);
-    }
+    update(_time, _delta) {}
 }

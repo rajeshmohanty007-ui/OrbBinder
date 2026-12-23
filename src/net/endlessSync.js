@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { startRun, recordKill, endRun } from "./api.js";
 import { generateLocalSeed } from "../data/endlessGenerator.js";
+import { isEndlessUnlocked } from "../data/progression.js";
 import {
     buildEndlessSaveFromState,
     clearEndlessPending,
@@ -59,6 +60,7 @@ class EndlessSyncManager extends Phaser.Events.EventEmitter {
     }
 
     resumeFromStorage() {
+        if (!isEndlessUnlocked()) return;
         if (this._resumed && this._run) return;
         this._resumed = true;
 
@@ -91,6 +93,7 @@ class EndlessSyncManager extends Phaser.Events.EventEmitter {
     }
 
     async startNewRun() {
+        if (!isEndlessUnlocked()) return null;
         this._clearTimer();
         this._gen += 1;
         clearEndlessPending();

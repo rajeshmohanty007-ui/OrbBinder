@@ -1,8 +1,8 @@
 {
   "core": {
-    "pyro":    {"element":"fire",  "damage":38,"cost":6, "effect":[{"type":"burn","value":8,"duration":3,"for":"enemy"}]},
+    "pyro":    {"element":"fire",  "damage":38,"cost":6, "effect":[{"type":"burn","value":12,"duration":2,"for":"enemy"}]},
     "blaze":   {"element":"fire",  "damage":46,"cost":8, "effect":[{"type":"attack_down","value":20,"duration":3,"for":"enemy"}]},
-    "magma":   {"element":"fire",  "damage":54,"cost":10,"effect":[{"type":"burn","value":10,"duration":3,"for":"enemy"}]},
+    "magma":   {"element":"fire",  "damage":54,"cost":10,"effect":[{"type":"burn","value":15,"duration":2,"for":"enemy"}]},
     "flood":   {"element":"water", "damage":38,"cost":6, "effect":[{"type":"spGain","value":8,"for":"hero"}]},
     "aqua":    {"element":"water", "damage":44,"cost":8, "effect":[{"type":"spGain","value":10,"for":"hero"}]},
     "hydro":   {"element":"water", "damage":20,"cost":10,"effect":[{"type":"heal","value":10,"for":"hero"},{"type":"cleanse","removes":["burn","poison"],"for":"hero"}]},
@@ -23,7 +23,7 @@
     "zephyr": {"element":"wind",  "damage":8, "cost":1, "effect":[{"type":"break_shield","value":12,"for":"enemy"}]},
     "gust":   {"element":"wind",  "damage":8, "cost":2, "effect":[{"type":"attack_down","value":18,"duration":3,"for":"enemy"},{"type":"cleanse","removes":["poison"],"for":"hero"}]},
     "draft":  {"element":"wind",  "damage":26,"cost":3},
-    "leaves": {"element":"earth", "damage":6, "cost":2, "effect":[{"type":"heal","value":6,"for":"hero"}]},
+    "leaves": {"element":"earth", "damage":6, "cost":2, "effect":[{"type":"regen","value":4,"duration":3,"for":"hero"}]},
     "sand":   {"element":"earth", "damage":10,"cost":2, "effect":[{"type":"poison","value":5,"duration":3,"for":"enemy"},{"type":"cleanse","removes":["weaken"],"for":"hero"}]},
     "fossil": {"element":"earth", "damage":8, "cost":3, "effect":[{"type":"heal","value":10,"for":"hero"}]}
   }

@@ -1,7 +1,9 @@
 import Phaser from "phaser";
-import { getLevel } from "../data/levelLoader.js";
+import { getLevel, getLevelRules, levels } from "../data/levelLoader.js";
 import LevelsBackdrop from "../systems/LevelsBackdrop.js";
 import { getRecords } from "../ui/records.js";
+import { makeButton } from "../ui/uiKit.js";
+import { colors, makeText } from "../ui/theme.js";
 import audioManager from "../systems/audioManager.js";
 
 export default class LevelsScene extends Phaser.Scene {
@@ -186,6 +188,38 @@ export default class LevelsScene extends Phaser.Scene {
             });
 
             uiLayer.add(tile);
+        }
+
+        // Replay Tutorial buttons driven by level JSON rules.tutorialId
+        const tutorialLevels = Object.keys(levels)
+            .map(Number)
+            .filter(lv => Boolean(getLevelRules(lv)?.tutorialId))
+            .sort((a, b) => a - b);
+        if (tutorialLevels.length > 0) {
+            const totalW = tutorialLevels.length * 96 - 20;
+            const startRx = Math.round(480 - totalW / 2 + 52);
+            const replayLabel = makeText(this, startRx - 54, 492, 'Replay Tutorial:', 'clean', {
+                fontSize: '14px',
+                fontStyle: 'bold',
+                color: colors.highlight
+            }).setOrigin(1, 0.5);
+            uiLayer.add(replayLabel);
+            tutorialLevels.forEach((lv, idx) => {
+                const unlocked = lv <= (Number(currentLevel) + 1);
+                const rBtn = makeButton(this, startRx + idx * 96, 492, `L${lv}`, {
+                    w: 76,
+                    h: 40,
+                    variant: 'secondary',
+                    fontSize: '14px',
+                    onClick: () => {
+                        if (!unlocked) return;
+                        const levelData = getLevel(lv);
+                        this.scene.start('GameScene', { level: lv, levelData, replayTutorial: true });
+                    }
+                });
+                rBtn.setEnabled(unlocked);
+                uiLayer.add(rBtn);
+            });
         }
 
         if (this.fromPan) {

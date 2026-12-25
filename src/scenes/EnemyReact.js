@@ -170,7 +170,8 @@ export default class EnemyReact {
                         return;
                     }
 
-                    const start = { x: enemy.x - 32, y: enemy.y - 32 };
+                    const launchOffset = vis.isScaledBoss ? 32 * vis.scale : 32;
+                    const start = { x: enemy.x - launchOffset, y: enemy.y - launchOffset };
                     const end = { x: this.scene.hero.x, y: this.scene.hero.y };
 
                     projectile = this.scene.add.sprite(start.x, start.y, vis.ballTexture);
@@ -178,7 +179,7 @@ export default class EnemyReact {
                     projectile.setDepth(3);
                     audioManager.playSfx(this.scene, "enemy_attack");
                     if (isHeavyHit) {
-                        projectile.setScale(visuals.heavyBallScale);
+                        projectile.setScale(vis.heavyBallScale ?? visuals.heavyBallScale);
                         projectile.setTint(Number(visuals.heavyBallTint));
                     } else {
                         projectile.setScale(vis.ballScale);
@@ -416,9 +417,45 @@ export default class EnemyReact {
     }
 
     _fireVariantProjectile(enemy, vis, mv, activeProjectiles) {
+        const fxScale = mv.fxScale ?? 1;
         let start;
         let end;
-        if (mv.delivery === "ground") {
+        if (vis.isBossSprite) {
+            const fw = (vis.frameWidth ?? 128) * vis.scale;
+            const fh = (vis.frameHeight ?? 128) * vis.scale;
+            const topLeftX = enemy.x - fw * 0.5;
+            const topLeftY = enemy.y - fh * 0.5;
+            if (mv.delivery === "ground") {
+                const groundLine = this.scene.groundFeetY
+                    ?? (enemy.getBottomCenter ? enemy.getBottomCenter().y : enemy.y + fh * 0.5);
+                const projY = groundLine - 16 * fxScale;
+                start = { x: enemy.x - fw * 0.25, y: projY };
+                end = { x: this.scene.hero.x, y: projY };
+            } else if (mv.delivery === "straight") {
+                const [lx, ly] = mv.launchPoint ?? [24, 54];
+                start = { x: topLeftX + lx * vis.scale, y: topLeftY + ly * vis.scale };
+                end = { x: this.scene.hero.x, y: this.scene.hero.y };
+            } else {
+                const [lx, ly] = mv.launchPoint ?? [28, 52];
+                start = { x: topLeftX + lx * vis.scale, y: topLeftY + ly * vis.scale };
+                end = { x: this.scene.hero.x, y: this.scene.hero.y };
+            }
+        } else if (vis.isScaledBoss) {
+            if (mv.delivery === "ground") {
+                const groundY = (enemy.getBottomCenter
+                    ? enemy.getBottomCenter().y
+                    : enemy.y + 32 * vis.scale) - 12 * fxScale;
+                start = { x: enemy.x - 32 * vis.scale * 0.5, y: groundY };
+                end = { x: this.scene.hero.x, y: groundY };
+            } else if (mv.delivery === "straight") {
+                const heroY = this.scene.hero.y;
+                start = { x: enemy.x - 32 * vis.scale * 0.5, y: heroY };
+                end = { x: this.scene.hero.x, y: heroY };
+            } else {
+                start = { x: enemy.x - 32 * vis.scale, y: enemy.y - 32 * vis.scale };
+                end = { x: this.scene.hero.x, y: this.scene.hero.y };
+            }
+        } else if (mv.delivery === "ground") {
             const groundY = (enemy.getBottomCenter
                 ? enemy.getBottomCenter().y
                 : enemy.y + 32 * vis.scale) - 12;
@@ -435,6 +472,9 @@ export default class EnemyReact {
 
         const proj = this.scene.add.sprite(start.x, start.y, mv.fxTexture);
         proj.play(mv.fxAnim);
+        if (fxScale !== 1) {
+            proj.setScale(fxScale);
+        }
         proj.setDepth(3);
         activeProjectiles.push(proj);
         audioManager.playSfx(this.scene, "enemy_attack");

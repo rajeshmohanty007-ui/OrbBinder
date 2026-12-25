@@ -1052,8 +1052,14 @@ export default class BeamUI {
             }]);
         }
 
+        const enemyHpBefore = gameState.enemy.health;
         gameState.enemy.shield = Math.max(0, gameState.enemy.shield - result.shieldDmg);
         gameState.enemy.health = Math.max(0, gameState.enemy.health - result.hpDmg);
+        gameState.recordHealthLoss(
+            gameState.enemy,
+            "general",
+            Math.max(0, enemyHpBefore - gameState.enemy.health)
+        );
 
         const hadWardBefore = Boolean(gameState.player.status?.some(e => e.type === "ward"));
         const postApplied = await updateStatus(gameState.player, gameState.enemy, this.beam, {

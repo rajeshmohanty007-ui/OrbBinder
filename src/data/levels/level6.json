@@ -70,6 +70,7 @@
       "name": "Boss",
       "tier": "boss",
       "variant": "grunt",
+      "bossSprite": "galehydra",
       "health": 316,
       "shield": 200,
       "element": "wind",

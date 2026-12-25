@@ -82,6 +82,7 @@
       "name": "Boss",
       "tier": "boss",
       "variant": "grunt",
+      "bossSprite": "tidecolossus",
       "health": 367,
       "shield": 231,
       "element": "water",

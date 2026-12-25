@@ -72,9 +72,11 @@ export default class VariantFx {
         // Pulsing red ring on the floor under the enemy
         this.stopStrikerTelegraph();
         const floorY = enemySprite.getBottomCenter().y - 2;
+        const ringW = Math.max(80, Math.round(Math.abs(enemySprite.displayWidth || 64) * 1.15));
+        const ringH = Math.max(24, Math.round(ringW * 0.3));
         const ring = this.trackObject(this.scene.add.graphics({ x: enemySprite.x, y: floorY }));
         ring.lineStyle(3, 0xff3333, 1);
-        ring.strokeEllipse(0, 0, 80, 24);
+        ring.strokeEllipse(0, 0, ringW, ringH);
         ring.setDepth(2.5);
         ring.setAlpha(0.35);
 

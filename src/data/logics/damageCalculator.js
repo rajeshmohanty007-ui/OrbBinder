@@ -1,5 +1,6 @@
 import db from "../db.json";
 import balance from "../balance.json";
+import { gameState } from "../gameState.js";
 import {
     applyEnemyStatusAttack,
     decrementTurnStatuses,
@@ -348,10 +349,15 @@ function finalizeEnemyTurnStatuses({
     for (const tick of playerDotTicks) {
         if (tick.expired) expiredHero.push(tick.type);
     }
+    const healthBeforeClamp = player.health;
     if (triggeredLastStance) {
         player.health = Math.max(1, player.health);
     } else if (playerDotTicks.length > 0 && triggerLastStanceIfNeeded(player)) {
         triggeredLastStance = true;
+    }
+    const clampedRestored = Math.max(0, player.health - healthBeforeClamp);
+    if (clampedRestored > 0) {
+        gameState.adjustHealthLossForClamp(player, clampedRestored);
     }
 
     const playerRegenTicks = tickRegenSync(player, { poisoned: heroPoisonedAtStart });
@@ -455,12 +461,15 @@ function executeMoveTurnLogic({ player, enemy, turnInFight, enemyDotTicks, rules
             const hitShDmg = moveCfg.bypassShield ? 0 : atkResult.shDmg;
             const hitHpDmg = moveCfg.bypassShield ? atkResult.dmg : atkResult.hpDmg;
 
+            const hpBefore = player.health;
             player.shield = Math.max(0, player.shield - hitShDmg);
             player.health = Math.max(0, player.health - hitHpDmg);
 
             if (triggerLastStanceIfNeeded(player)) {
                 triggeredLastStance = true;
             }
+
+            gameState.recordHealthLoss(player, "general", Math.max(0, hpBefore - player.health));
 
             hits.push({ dmg: hitDmg, shDmg: hitShDmg, hpDmg: hitHpDmg });
             dmg += hitDmg;
@@ -710,12 +719,15 @@ export function executeEnemyTurnLogic({ player, enemy, turnInFight = 1, skipEnem
         shDmg = atkResult.shDmg;
         hpDmg = atkResult.hpDmg;
 
+        const hpBefore = player.health;
         player.shield = Math.max(0, player.shield - shDmg);
         player.health = Math.max(0, player.health - hpDmg);
 
         if (triggerLastStanceIfNeeded(player)) {
             triggeredLastStance = true;
         }
+
+        gameState.recordHealthLoss(player, "general", Math.max(0, hpBefore - player.health));
 
         enemy.hitCount = (enemy.hitCount ?? 0) + 1;
         if (enemy.hitCount % balance.enemyStatusAttacks.applyEveryNthHit === 0) {

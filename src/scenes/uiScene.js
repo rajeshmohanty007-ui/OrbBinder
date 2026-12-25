@@ -516,6 +516,7 @@ export default class uiScene extends Phaser.Scene {
         this.heroFeed?.container?.setPosition(Math.round(L.W * 0.12), Math.round(L.H * 0.36));
         this.enemyFeed?.container?.setPosition(Math.round(L.W * 0.78), Math.round(L.H * 0.36));
 
+        this.bossBanner?.setPosition(Math.round(L.W * 0.5), Math.round(L.H * 0.24));
         if (gameState.enemy && this.enemyHudPanel) {
             this.setupEnemyUI(gameState.enemy);
         }
@@ -811,7 +812,8 @@ export default class uiScene extends Phaser.Scene {
 
         this.onEnemyUpdated = (enemy) => {
             if (!this.sys?.isActive()) return;
-            if (this.EhpBar) this.EhpBar.setHP(enemy.health, 600);
+            const dmg = gameState.consumeEnemyDamage();
+            if (this.EhpBar) this.EhpBar.setHP(enemy.health, 150, dmg);
             if (this.EspBar) this.EspBar.setSP(enemy.shield, 600);
             if (this.enemyStatusBox?.scene) {
                 this.statusSystem.updateStatus(enemy, this.enemyStatusBox, true);
@@ -822,11 +824,12 @@ export default class uiScene extends Phaser.Scene {
         this.lastPlayerHp = gameState.player.health;
         this.onPlayerUpdated = (player) => {
             if (!this.sys?.isActive()) return;
+            const dmg = gameState.consumePlayerDamage();
             if (player.health > this.lastPlayerHp) {
                 audioManager.playSfx(this, "heal");
             }
             this.lastPlayerHp = player.health;
-            this.hpBar.setHP(player.health, 600);
+            this.hpBar.setHP(player.health, 150, dmg);
             this.spBar.setSP(player.shield, 600);
             this.statusSystem.updateStatus(player, this.playerStatusBox);
             this.refreshCombatHUD();
@@ -862,6 +865,11 @@ export default class uiScene extends Phaser.Scene {
         this.onPlayerDead = () => {
             if (this.isGameEnding || !this.sys?.isActive()) return;
             this.isGameEnding = true;
+            if (this.bossBanner) {
+                this.bossBanner.destroy(true);
+                this.bossBanner = null;
+            }
+            gameState.clearPendingDamage();
             this.tutorial?.destroy?.();
             this.tutorial = null;
             this.beamUI?.disable();
@@ -928,6 +936,11 @@ export default class uiScene extends Phaser.Scene {
         }
 
         this.events.once('shutdown', () => {
+            if (this.bossBanner) {
+                this.bossBanner.destroy(true);
+                this.bossBanner = null;
+            }
+            gameState.clearPendingDamage();
             this.tutorial?.destroy?.();
             this.tutorial = null;
             this.clearEnemyUI();
@@ -1003,6 +1016,51 @@ export default class uiScene extends Phaser.Scene {
             gameState.advanceDormantElement();
             this.tutorial?.prepareTurn?.();
             this.refreshCombatHUD();
+        };
+
+        this.showBossBanner = (titleText = "BOSS") => {
+            if (!this.sys?.isActive()) return;
+            if (this.bossBanner) {
+                this.bossBanner.destroy(true);
+                this.bossBanner = null;
+            }
+            const W = this.scale.width;
+            const H = this.scale.height;
+            const label = makeText(this, 0, 0, String(titleText || "BOSS").toUpperCase(), "pixel", {
+                fontSize: isTouch ? "22px" : "24px",
+                fontStyle: "bold",
+                color: colors.highlight
+            }).setOrigin(0.5);
+
+            const bannerW = Math.max(220, Math.ceil(label.width + 64));
+            const bannerH = 48;
+            const bg = makePanel(this, 0, 0, bannerW, bannerH, { alpha: 0.94 });
+
+            const banner = this.add.container(Math.round(W * 0.5), Math.round(H * 0.24), [bg, label]);
+            banner.setDepth(30);
+            banner.setAlpha(0);
+            this.bossBanner = banner;
+
+            this.tweens.add({
+                targets: banner,
+                alpha: 1,
+                duration: 200,
+                ease: 'Sine.easeOut',
+                onComplete: () => {
+                    if (!banner.active || !this.sys?.isActive()) return;
+                    this.tweens.add({
+                        targets: banner,
+                        alpha: 0,
+                        delay: 950,
+                        duration: 300,
+                        ease: 'Sine.easeIn',
+                        onComplete: () => {
+                            if (this.bossBanner === banner) this.bossBanner = null;
+                            if (banner.active) banner.destroy(true);
+                        }
+                    });
+                }
+            });
         };
 
         this.startCombat = () => {

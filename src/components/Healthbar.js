@@ -141,6 +141,21 @@ export class ResourceBar {
     }
 }
 
+const TRAIL_COLORS = {
+    burn: 0xef4444,
+    poison: 0xa855f7,
+    general: 0xfacc15
+};
+
+function pickTrailColor(totals) {
+    const burn = totals?.burn || 0;
+    const poison = totals?.poison || 0;
+    const general = totals?.general || 0;
+    if (burn >= poison && burn >= general && burn > 0) return TRAIL_COLORS.burn;
+    if (poison >= general && poison > 0) return TRAIL_COLORS.poison;
+    return TRAIL_COLORS.general;
+}
+
 export default class Healthbar extends ResourceBar {
     constructor(scene, x, y, width, height, maxHP, opts = {}) {
         super(scene, x, y, width, height, maxHP, {
@@ -151,6 +166,12 @@ export default class Healthbar extends ResourceBar {
             showMax: true,
             ...opts
         });
+        this.targetVal = this.currentVal;
+        this.trailVal = this.currentVal;
+        this.trailColor = TRAIL_COLORS.general;
+        this.trailTotals = { burn: 0, poison: 0, general: 0 };
+        this.trailHoldTimer = null;
+        this.trailTween = null;
     }
 
     get maxHP() { return this.maxVal; }
@@ -158,11 +179,160 @@ export default class Healthbar extends ResourceBar {
     get currentHP() { return this.currentVal; }
     set currentHP(v) { this.currentVal = v; }
 
-    setHP(value, duration = 600) {
-        this.setValue(value, duration);
+    _clearTrailTimers() {
+        if (this.trailHoldTimer) {
+            this.trailHoldTimer.remove(false);
+            this.trailHoldTimer = null;
+        }
+        if (this.trailTween) {
+            this.trailTween.stop();
+            this.scene?.tweens?.remove(this.trailTween);
+            this.trailTween = null;
+        }
+    }
+
+    _resetTrail(val) {
+        this._clearTrailTimers();
+        this.trailVal = val;
+        this.trailTotals = { burn: 0, poison: 0, general: 0 };
+    }
+
+    draw() {
+        if (!this.graphics || !this.graphics.active) return;
+        this.graphics.clear();
+
+        const max = Math.max(1, this.maxVal);
+        const pct = Phaser.Math.Clamp(this.currentVal / max, 0, 1);
+        const fillW = Math.round(pct * this.width);
+
+        // 1. Background
+        this.graphics.fillStyle(this.bgColor, 0.95);
+        this.graphics.fillRect(this.x, this.y, this.width, this.height);
+
+        // 2. Trail
+        if (this.trailVal !== undefined && this.trailVal > this.currentVal) {
+            const trailPct = Phaser.Math.Clamp(this.trailVal / max, 0, 1);
+            const trailW = Math.round(trailPct * this.width);
+            if (trailW > fillW) {
+                const trailX = this.mirror ? (this.x + this.width - trailW) : this.x;
+                this.graphics.fillStyle(this.trailColor ?? TRAIL_COLORS.general, 1);
+                this.graphics.fillRect(trailX, this.y, trailW, this.height);
+            }
+        }
+
+        // 3. Fill
+        if (fillW > 0) {
+            this.graphics.fillStyle(this.fillColor, 1);
+            const fillX = this.mirror ? (this.x + this.width - fillW) : this.x;
+            this.graphics.fillRect(fillX, this.y, fillW, this.height);
+        }
+
+        // 4. Border
+        this.graphics.lineStyle(1.5, this.borderColor, 0.85);
+        this.graphics.strokeRect(this.x, this.y, this.width, this.height);
+
+        // 5. Label
+        if (this.labelText?.active) {
+            const valInt = Math.max(0, Math.round(this.currentVal));
+            const maxInt = Math.max(0, Math.round(this.maxVal));
+            this.labelText.setText(this.showMax ? `${valInt}/${maxInt}` : `${valInt}`);
+            this.labelText.setPosition(this.x + this.width / 2, this.y + this.height / 2);
+        }
+    }
+
+    setValue(value, duration = 600) {
+        if (!this.graphics || !this.graphics.active) return;
+        const target = Phaser.Math.Clamp(value, 0, this.maxVal);
+        this.targetVal = target;
+        if (duration <= 0) {
+            this._resetTrail(target);
+        }
+        super.setValue(target, duration);
+    }
+
+    setHP(value, duration = 150, damageBySource = null) {
+        if (!this.graphics || !this.graphics.active) return;
+        const target = Phaser.Math.Clamp(value, 0, this.maxVal);
+        const prevTarget = this.targetVal ?? this.currentVal;
+        this.targetVal = target;
+
+        if (duration <= 0) {
+            this._resetTrail(target);
+            super.setValue(target, 0);
+            return;
+        }
+
+        if (target >= prevTarget) {
+            if (target >= (this.trailVal ?? 0)) {
+                this._resetTrail(target);
+            }
+            super.setValue(target, duration);
+            return;
+        }
+
+        // Damage drop
+        const trailVisible = (this.trailVal > this.currentVal) || Boolean(this.trailHoldTimer || this.trailTween);
+        if (!trailVisible) {
+            this.trailVal = Math.max(this.currentVal, prevTarget);
+            this.trailTotals = { burn: 0, poison: 0, general: 0 };
+        } else {
+            this.trailVal = Math.max(this.trailVal, this.currentVal, prevTarget);
+            this._clearTrailTimers();
+        }
+
+        const b = Math.max(0, Number(damageBySource?.burn ?? 0));
+        const p = Math.max(0, Number(damageBySource?.poison ?? 0));
+        const g = Math.max(0, Number(damageBySource?.general ?? 0));
+        if (b + p + g > 0) {
+            this.trailTotals.burn += b;
+            this.trailTotals.poison += p;
+            this.trailTotals.general += g;
+        } else {
+            this.trailTotals.general += (prevTarget - target);
+        }
+        this.trailColor = pickTrailColor(this.trailTotals);
+
+        super.setValue(target, duration);
+
+        if (!this.scene?.time?.delayedCall) {
+            this._resetTrail(target);
+            this.draw();
+            return;
+        }
+
+        this.trailHoldTimer = this.scene.time.delayedCall(400, () => {
+            this.trailHoldTimer = null;
+            if (!this.graphics || !this.graphics.active) return;
+            const dest = this.targetVal ?? this.currentVal;
+            if (!this.scene?.tweens) {
+                this._resetTrail(dest);
+                this.draw();
+                return;
+            }
+            this.trailTween = this.scene.tweens.add({
+                targets: this,
+                trailVal: dest,
+                duration: 500,
+                ease: "Sine.easeOut",
+                onUpdate: () => {
+                    if (this.graphics && this.graphics.active) {
+                        this.draw();
+                    }
+                },
+                onComplete: () => {
+                    this._resetTrail(dest);
+                    this.draw();
+                }
+            });
+        });
     }
 
     takeDamage(amount) {
         this.setHP(this.currentVal - amount);
+    }
+
+    destroy() {
+        this._clearTrailTimers();
+        super.destroy();
     }
 }

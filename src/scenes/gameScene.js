@@ -12,9 +12,11 @@ import { getLevel, getLevelRules, normalizeLevelRules, validateLevelElements } f
 import { isEndlessUnlocked } from "../data/progression.js";
 import { ENEMY_ELEMENTS, getEnemyVisual } from "../utils/enemyVisual";
 import enemyAnims from "../data/enemyAnims.json";
+import bossAnims from "../data/bossAnims.json";
 import VariantFx from "../vfx/variantFx";
 import { generateEndlessEnemy, generateLocalSeed, getCycleNumber } from "../data/endlessGenerator";
 import { endlessSync } from "../net/endlessSync";
+import { getSetting } from "../ui/settings.js";
 import audioManager from "../systems/audioManager.js";
 
 export default class GameScene extends Phaser.Scene {
@@ -234,6 +236,67 @@ export default class GameScene extends Phaser.Scene {
                         }
                     }
                 });
+            });
+        });
+        Object.entries(bossAnims).forEach(([bossKey, bCfg]) => {
+            const el = bCfg.element;
+            const sheetKey = `${bossKey}_${el}`;
+            const fxSheetKey = `${bossKey}Fx_${el}`;
+
+            const idleKey = `${bossKey}-${el}-idle`;
+            if (!this.anims.exists(idleKey)) {
+                this.anims.create({
+                    key: idleKey,
+                    frames: this.anims.generateFrameNumbers(sheetKey, {
+                        start: bCfg.idle.start,
+                        end: bCfg.idle.end
+                    }),
+                    frameRate: bCfg.idle.fps,
+                    repeat: -1
+                });
+            }
+
+            const entryKey = `${bossKey}-${el}-entry`;
+            if (!this.anims.exists(entryKey)) {
+                this.anims.create({
+                    key: entryKey,
+                    frames: this.anims.generateFrameNumbers(sheetKey, {
+                        start: bCfg.entry.start,
+                        end: bCfg.entry.end
+                    }),
+                    frameRate: bCfg.entry.fps,
+                    repeat: 0
+                });
+            }
+
+            Object.entries(bCfg.moves).forEach(([moveName, moveCfg]) => {
+                const moveKey = `${bossKey}-${el}-${moveName}`;
+                if (!this.anims.exists(moveKey)) {
+                    this.anims.create({
+                        key: moveKey,
+                        frames: this.anims.generateFrameNumbers(sheetKey, {
+                            start: moveCfg.start,
+                            end: moveCfg.end
+                        }),
+                        frameRate: moveCfg.fps,
+                        repeat: 0
+                    });
+                }
+
+                if (moveCfg.fx) {
+                    const fxKey = `${bossKey}Fx-${el}-${moveCfg.fx.name}`;
+                    if (!this.anims.exists(fxKey)) {
+                        this.anims.create({
+                            key: fxKey,
+                            frames: this.anims.generateFrameNumbers(fxSheetKey, {
+                                start: moveCfg.fx.start,
+                                end: moveCfg.fx.end
+                            }),
+                            frameRate: moveCfg.fx.fps ?? 12,
+                            repeat: -1
+                        });
+                    }
+                }
             });
         });
         if (!this.anims.exists('fire_particle')) {
@@ -475,6 +538,7 @@ export default class GameScene extends Phaser.Scene {
         gameState.on('legacy-tier-up', this.onLegacyTierUpHandler);
 
         this.events.once('shutdown', () => {
+            this.bossEntryToken = (this.bossEntryToken || 0) + 1;
             if (this.onEnemyUpdatedHandler) {
                 gameState.off('enemy-updated', this.onEnemyUpdatedHandler);
             }
@@ -520,7 +584,13 @@ export default class GameScene extends Phaser.Scene {
     }
     spawnEnemySprite(x) {
         const vis = getEnemyVisual(gameState.enemy);
-        const y = 248 - 32 * vis.scale + (vis.yOffset ?? 0);
+        const isBoss = gameState.enemy?.tier === 'boss';
+        const feetY = this.groundFeetY ?? 372;
+        const y = vis.isBossSprite
+            ? feetY - 64 * vis.scale
+            : (vis.isScaledBoss
+                ? feetY - 32 * vis.scale + (vis.yOffset ?? 0)
+                : 248 - 32 * vis.scale + (vis.yOffset ?? 0));
         this.enemySprite = this.physics.add.sprite(x, y, vis.texture);
         this.enemySprite.setScale(vis.scale);
         this.enemySprite.setDepth(3);
@@ -528,7 +598,135 @@ export default class GameScene extends Phaser.Scene {
         this.enemySprite.play(vis.idleAnim);
         this.enemySprite.anims.timeScale = vis.idleTimeScale;
         this.enemySprite.visual = vis;
+        this.bossEntryPlayed = false;
+        if (isBoss) {
+            this.enemySprite.setVisible(false).setAlpha(0);
+            if (this.enemySprite.body) {
+                this.enemySprite.body.enable = false;
+            }
+        }
         this.physics.add.collider(this.enemySprite, this.groundGroup);
+    }
+    async playBossEntrySequence() {
+        const enemy = this.enemySprite;
+        if (!enemy?.active || !this.sys?.isActive()) return;
+        const vis = enemy.visual || getEnemyVisual(gameState.enemy);
+        const uiScene = this.scene.get('uiScene');
+
+        this.bossEntryToken = (this.bossEntryToken || 0) + 1;
+        const token = this.bossEntryToken;
+        const isAborted = () => Boolean(
+            !this.sys?.isActive()
+            || !this.enemySprite?.active
+            || gameState.player.health <= 0
+            || token !== this.bossEntryToken
+            || uiScene?.isGameEnding
+        );
+
+        this.pauseState = true;
+        this.cameraSystem.camShotRunning = true;
+        this.cameraSystem.stopFollow();
+
+        this.cameras.main.pan(enemy.x, enemy.y, 600, 'Sine.easeInOut');
+        this.cameras.main.zoomTo(1.4, 600, 'Sine.easeInOut');
+        await delay(this, 600);
+        if (isAborted()) return;
+
+        const bannerText = vis.bannerName || "BOSS";
+        if (uiScene?.sys?.isActive()) {
+            uiScene.showBossBanner?.(bannerText);
+        }
+
+        if (vis.isBossSprite) {
+            if (enemy.body) {
+                enemy.body.enable = true;
+                enemy.body.reset(enemy.x, enemy.y);
+            }
+            enemy.setVisible(true).setAlpha(1);
+
+            await new Promise((resolve) => {
+                let done = false;
+                let shaken = false;
+                let fallbackTimer = null;
+                const finish = () => {
+                    if (done) return;
+                    done = true;
+                    if (enemy?.active) {
+                        enemy.off(Phaser.Animations.Events.ANIMATION_UPDATE, onAnimUpdate);
+                        enemy.off(Phaser.Animations.Events.ANIMATION_COMPLETE, onAnimComplete);
+                    }
+                    fallbackTimer?.remove?.(false);
+                    this.events.off('shutdown', onShutdown);
+                    resolve();
+                };
+                const onAnimUpdate = (_anim, frame, _go, frameKey) => {
+                    if (isAborted() || shaken) return;
+                    const targetKey = (vis.entryStartFrame ?? 8) + (vis.entryShakeFrame ?? 4);
+                    if (frame?.index === 5 || frameKey === targetKey) {
+                        shaken = true;
+                        if (getSetting('screenShake')) {
+                            this.cameras?.main?.shake(180, 0.006);
+                        }
+                    }
+                };
+                const onAnimComplete = (anim) => {
+                    if (!anim || anim.key === vis.entryAnim) finish();
+                };
+                const onShutdown = () => finish();
+
+                fallbackTimer = this.time.delayedCall(1800, finish);
+                this.events.once('shutdown', onShutdown);
+                enemy.on(Phaser.Animations.Events.ANIMATION_UPDATE, onAnimUpdate);
+                enemy.on(Phaser.Animations.Events.ANIMATION_COMPLETE, onAnimComplete);
+                enemy.play(vis.entryAnim);
+            });
+            if (isAborted()) return;
+            enemy.play(vis.idleAnim, true);
+        } else {
+            const restY = enemy.y;
+            enemy.setVisible(true).setAlpha(0).setY(restY + 28);
+
+            await new Promise((resolve) => {
+                let done = false;
+                let tween = null;
+                const finish = () => {
+                    if (done) return;
+                    done = true;
+                    if (tween) tween.stop();
+                    this.events.off('shutdown', onShutdown);
+                    if (enemy?.active) {
+                        enemy.setAlpha(1).setY(restY);
+                        if (enemy.body) {
+                            enemy.body.enable = true;
+                            enemy.body.reset(enemy.x, restY);
+                        }
+                    }
+                    resolve();
+                };
+                const onShutdown = () => finish();
+                this.events.once('shutdown', onShutdown);
+                tween = this.tweens.add({
+                    targets: enemy,
+                    y: restY,
+                    alpha: 1,
+                    duration: 750,
+                    ease: 'Sine.easeOut',
+                    onComplete: finish,
+                    onStop: finish
+                });
+            });
+            if (isAborted()) return;
+        }
+
+        this.cameraSystem.fitInCamera(this.hero, enemy);
+        await delay(this, 550);
+        if (isAborted()) return;
+
+        enemy.play(vis.idleAnim, true);
+        enemy.anims.timeScale = vis.idleTimeScale;
+        if (uiScene?.sys?.isActive() && !uiScene.isGameEnding) {
+            uiScene.startCombat();
+        }
     }
     get camShotRunning() {
         return this.cameraSystem ? this.cameraSystem.camShotRunning : false;
@@ -656,14 +854,21 @@ export default class GameScene extends Phaser.Scene {
                 this.hero.setVelocityX(0);
                 this.hero.play('idle');
                 this.heroState = 'idle';
-                this.cameraSystem.camShot(this.hero, this.enemySprite);
-                this.time.delayedCall(2000, () => {
-                    if (!this.sys?.isActive() || !this.enemySprite?.active || gameState.player.health <= 0) return;
-                    const uiScene = this.scene.get('uiScene');
-                    if (uiScene?.sys?.isActive() && !uiScene.isGameEnding) {
-                        uiScene.startCombat();
+                if (gameState.enemy?.tier === 'boss') {
+                    if (!this.bossEntryPlayed) {
+                        this.bossEntryPlayed = true;
+                        this.playBossEntrySequence();
                     }
-                })
+                } else {
+                    this.cameraSystem.camShot(this.hero, this.enemySprite);
+                    this.time.delayedCall(2000, () => {
+                        if (!this.sys?.isActive() || !this.enemySprite?.active || gameState.player.health <= 0) return;
+                        const uiScene = this.scene.get('uiScene');
+                        if (uiScene?.sys?.isActive() && !uiScene.isGameEnding) {
+                            uiScene.startCombat();
+                        }
+                    });
+                }
             }
         }
 

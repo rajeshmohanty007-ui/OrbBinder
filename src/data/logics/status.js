@@ -1,5 +1,6 @@
 import db from "../db.json";
 import balance from "../balance.json";
+import { gameState } from "../gameState.js";
 
 const DURATION_EFFECT_TYPES = new Set([
     "burn",
@@ -348,13 +349,17 @@ const ImmediateEffects = {
 const DotEffects = {
     burn: async (state, effect, feed) => {
         const damage = effect.value ?? 0;
-        state.health = Math.max(0, state.health - damage);
+        const before = state.health ?? 0;
+        state.health = Math.max(0, before - damage);
+        gameState.recordHealthLoss(state, "burn", Math.max(0, before - state.health));
         if (feed?.AddDamage) await feed.AddDamage("Burn - " + damage);
         effect.duration--;
     },
     poison: async (state, effect, feed) => {
         const damage = (effect.value ?? 0) * (effect.stacks ?? 1);
-        state.health = Math.max(0, state.health - damage);
+        const before = state.health ?? 0;
+        state.health = Math.max(0, before - damage);
+        gameState.recordHealthLoss(state, "poison", Math.max(0, before - state.health));
         if (feed?.AddDamage) await feed.AddDamage("Poison - " + damage);
         effect.duration--;
     }
@@ -465,7 +470,9 @@ export function tickDotDamageSync(entity) {
         if (effect.type === "burn" || effect.type === "poison") {
             const stacks = effect.type === "poison" ? (effect.stacks ?? 1) : 1;
             const damage = (effect.value ?? 0) * stacks;
-            entity.health = Math.max(0, entity.health - damage);
+            const before = entity.health ?? 0;
+            entity.health = Math.max(0, before - damage);
+            gameState.recordHealthLoss(entity, effect.type, Math.max(0, before - entity.health));
             effect.duration -= 1;
             ticks.push({
                 type: effect.type,

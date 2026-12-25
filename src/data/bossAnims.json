@@ -1,0 +1,178 @@
+{
+  "galehydra": {
+    "name": "Gale Hydra",
+    "element": "wind",
+    "scale": 1,
+    "frameWidth": 128,
+    "frameHeight": 128,
+    "feetOffset": 4,
+    "fxFrameWidth": 32,
+    "fxFrameHeight": 32,
+    "idle": {
+      "start": 0,
+      "end": 7,
+      "fps": 6
+    },
+    "entry": {
+      "start": 8,
+      "end": 15,
+      "fps": 8,
+      "shakeFrame": 4
+    },
+    "fallbackMove": "barrage",
+    "moves": {
+      "barrage": {
+        "start": 16,
+        "end": 23,
+        "fps": 10,
+        "delivery": "arc",
+        "launchFrames": [3, 5],
+        "launchPoint": [28, 52],
+        "fx": {
+          "name": "barrage",
+          "start": 0,
+          "end": 4,
+          "fps": 12,
+          "scale": 1.5
+        },
+        "flightMs": 900
+      },
+      "heavy": {
+        "start": 24,
+        "end": 31,
+        "fps": 10,
+        "delivery": "ground",
+        "launchFrames": [4],
+        "fx": {
+          "name": "heavy",
+          "start": 5,
+          "end": 9,
+          "fps": 12,
+          "scale": 2
+        },
+        "flightMs": 900,
+        "shake": 0.008
+      },
+      "pierce": {
+        "start": 32,
+        "end": 39,
+        "fps": 10,
+        "delivery": "straight",
+        "launchFrames": [3],
+        "launchPoint": [24, 54],
+        "fx": {
+          "name": "pierce",
+          "start": 10,
+          "end": 14,
+          "fps": 12,
+          "scale": 1.5
+        },
+        "flightMs": 500
+      },
+      "hex": {
+        "start": 40,
+        "end": 47,
+        "fps": 10,
+        "delivery": "arc",
+        "launchFrames": [4],
+        "launchPoint": [18, 48],
+        "fx": {
+          "name": "hex",
+          "start": 15,
+          "end": 19,
+          "fps": 12,
+          "scale": 1.5
+        },
+        "flightMs": 1300
+      }
+    }
+  },
+  "tidecolossus": {
+    "name": "Tide Colossus",
+    "element": "water",
+    "scale": 1,
+    "frameWidth": 128,
+    "frameHeight": 128,
+    "feetOffset": 4,
+    "fxFrameWidth": 32,
+    "fxFrameHeight": 32,
+    "idle": {
+      "start": 0,
+      "end": 7,
+      "fps": 6
+    },
+    "entry": {
+      "start": 8,
+      "end": 15,
+      "fps": 8,
+      "shakeFrame": 4
+    },
+    "fallbackMove": "barrage",
+    "moves": {
+      "barrage": {
+        "start": 16,
+        "end": 23,
+        "fps": 10,
+        "delivery": "arc",
+        "launchFrames": [3, 5],
+        "launchPoint": [16, 72],
+        "fx": {
+          "name": "barrage",
+          "start": 0,
+          "end": 4,
+          "fps": 12,
+          "scale": 1.5
+        },
+        "flightMs": 900
+      },
+      "heavy": {
+        "start": 24,
+        "end": 31,
+        "fps": 10,
+        "delivery": "ground",
+        "launchFrames": [4],
+        "fx": {
+          "name": "heavy",
+          "start": 5,
+          "end": 9,
+          "fps": 12,
+          "scale": 2
+        },
+        "flightMs": 900,
+        "shake": 0.008
+      },
+      "pierce": {
+        "start": 32,
+        "end": 39,
+        "fps": 10,
+        "delivery": "straight",
+        "launchFrames": [3],
+        "launchPoint": [12, 74],
+        "fx": {
+          "name": "pierce",
+          "start": 10,
+          "end": 14,
+          "fps": 12,
+          "scale": 1.5
+        },
+        "flightMs": 500
+      },
+      "hex": {
+        "start": 40,
+        "end": 47,
+        "fps": 10,
+        "delivery": "arc",
+        "launchFrames": [4],
+        "launchPoint": [20, 36],
+        "fx": {
+          "name": "hex",
+          "start": 15,
+          "end": 19,
+          "fps": 12,
+          "scale": 1.5
+        },
+        "flightMs": 1300
+      }
+    }
+  }
+}

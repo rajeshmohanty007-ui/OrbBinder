@@ -54,6 +54,7 @@ export function buildEnemyState(enemyData = {}) {
     return {
         name: enemyData.name ?? "Creeper",
         tier: enemyData.tier ?? null,
+        bossSprite: enemyData.bossSprite ?? null,
         moves: Array.isArray(enemyData.moves) ? [...enemyData.moves] : null,
         variant,
         variantConfig,
@@ -120,7 +121,52 @@ class GameStateManager extends Phaser.Events.EventEmitter {
             stanceUsed: false,
             stanceCounter: 0
         };
+        this.pendingPlayerDamage = { burn: 0, poison: 0, general: 0 };
+        this.pendingEnemyDamage = { burn: 0, poison: 0, general: 0 };
         this.enemy = buildEnemyState();
+    }
+
+    recordHealthLoss(entity, source = "general", amount = 0) {
+        const loss = Math.max(0, Number(amount) || 0);
+        if (loss <= 0) return;
+        const key = (source === "burn" || source === "poison") ? source : "general";
+        if (entity === this.player) {
+            this.pendingPlayerDamage[key] += loss;
+        } else if (entity === this.enemy) {
+            this.pendingEnemyDamage[key] += loss;
+        }
+    }
+
+    adjustHealthLossForClamp(entity, restored = 0, prioritySources = ["poison", "burn", "general"]) {
+        let rem = Math.max(0, Number(restored) || 0);
+        if (rem <= 0) return;
+        const bucket = entity === this.player
+            ? this.pendingPlayerDamage
+            : (entity === this.enemy ? this.pendingEnemyDamage : null);
+        if (!bucket) return;
+        for (const src of prioritySources) {
+            if (rem <= 0) break;
+            const take = Math.min(bucket[src] || 0, rem);
+            bucket[src] -= take;
+            rem -= take;
+        }
+    }
+
+    consumePlayerDamage() {
+        const out = { ...this.pendingPlayerDamage };
+        this.pendingPlayerDamage = { burn: 0, poison: 0, general: 0 };
+        return out;
+    }
+
+    consumeEnemyDamage() {
+        const out = { ...this.pendingEnemyDamage };
+        this.pendingEnemyDamage = { burn: 0, poison: 0, general: 0 };
+        return out;
+    }
+
+    clearPendingDamage() {
+        this.pendingPlayerDamage = { burn: 0, poison: 0, general: 0 };
+        this.pendingEnemyDamage = { burn: 0, poison: 0, general: 0 };
     }
 
     setRules(rules) {
@@ -144,6 +190,7 @@ class GameStateManager extends Phaser.Events.EventEmitter {
         this.player.status = [];
         this.player.charged = false;
         this.player.chargeTurn = false;
+        this.pendingEnemyDamage = { burn: 0, poison: 0, general: 0 };
         this.enemy = buildEnemyState(enemyData);
         this.emit('enemy-updated', this.enemy);
     }
@@ -197,6 +244,7 @@ class GameStateManager extends Phaser.Events.EventEmitter {
     }
 
     damagePlayer(healthDamage = 0, shieldDamage = 0) {
+        const hpBefore = this.player.health;
         this.player.shield = Math.max(0, this.player.shield - shieldDamage);
         const rawHP = this.player.health - healthDamage;
         this.player.health = Math.max(0, rawHP);
@@ -212,6 +260,9 @@ class GameStateManager extends Phaser.Events.EventEmitter {
             triggeredLastStance = true;
         }
 
+        const actualLoss = Math.max(0, hpBefore - this.player.health);
+        this.recordHealthLoss(this.player, "general", actualLoss);
+
         this.notifyPlayerUpdated();
         if (triggeredLastStance) {
             this.emit('last-stance-triggered', this.player);
@@ -220,8 +271,11 @@ class GameStateManager extends Phaser.Events.EventEmitter {
     }
 
     damageEnemy(healthDamage = 0, shieldDamage = 0) {
+        const hpBefore = this.enemy.health;
         this.enemy.shield = Math.max(0, this.enemy.shield - shieldDamage);
         this.enemy.health = Math.max(0, this.enemy.health - healthDamage);
+        const actualLoss = Math.max(0, hpBefore - this.enemy.health);
+        this.recordHealthLoss(this.enemy, "general", actualLoss);
         this.notifyEnemyUpdated();
     }
 

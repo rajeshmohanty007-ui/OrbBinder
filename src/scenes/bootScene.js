@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { BEAM_ASSET_MAP } from "../data/beamMapping";
 import enemyAnims from "../data/enemyAnims.json";
+import bossAnims from "../data/bossAnims.json";
 import db from "../data/db.json";
 import audioManager from "../systems/audioManager.js";
 
@@ -64,6 +65,18 @@ export default class BootScene extends Phaser.Scene {
                 this.load.spritesheet(`${variant}_${el}`, `assets/sprites/enemies/sprites/${variant}_${el}.png`, { frameWidth: 64, frameHeight: 64 });
                 this.load.spritesheet(`${variant}Fx_${el}`, `assets/sprites/enemies/sprites/${variant}Fx_${el}.png`, { frameWidth: 32, frameHeight: 32 });
             });
+        });
+        Object.entries(bossAnims).forEach(([bossKey, cfg]) => {
+            this.load.spritesheet(
+                `${bossKey}_${cfg.element}`,
+                `assets/sprites/enemies/bosses/${bossKey}_${cfg.element}.png`,
+                { frameWidth: cfg.frameWidth ?? 128, frameHeight: cfg.frameHeight ?? 128 }
+            );
+            this.load.spritesheet(
+                `${bossKey}Fx_${cfg.element}`,
+                `assets/sprites/enemies/bosses/${bossKey}Fx_${cfg.element}.png`,
+                { frameWidth: cfg.fxFrameWidth ?? 32, frameHeight: cfg.fxFrameHeight ?? 32 }
+            );
         });
         this.load.image('sky', 'assets/tiles/sky.png');
         this.load.image('pillar', 'assets/sprites/pillar.png');

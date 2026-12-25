@@ -14,7 +14,6 @@ import balance from "../data/balance.json";
 import SelectionSystem from "../systems/SelectionSytem";
 import Shop from "./Shop";
 import PartRender from "../systems/partRender";
-import MessageSystem from "../utils/MessegeSystem";
 import TextBubbleVfx from "../vfx/TextBubbleVfx";
 import { makePanel, makeButton } from "../ui/uiKit.js";
 import { colors, hexToInt, makeText } from "../ui/theme.js";
@@ -177,7 +176,6 @@ export default class BeamUI {
         this.selectionSystem = new SelectionSystem(this);
         this.shop = new Shop(this);
         this.partRender = new PartRender(this);
-        this.messageSystem = new MessageSystem(this.scene);
 
         this.buildUI();
     }

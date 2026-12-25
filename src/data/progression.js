@@ -52,3 +52,13 @@ export function markLessonSeen(lessonId) {
         // Ignore storage errors
     }
 }
+
+export function clearProgressionStorage() {
+    try {
+        if (typeof localStorage === "undefined") return;
+        localStorage.removeItem(LEVEL_STORAGE_KEY);
+        localStorage.removeItem(TUTORIAL_SEEN_KEY);
+    } catch {
+        // Ignore storage errors
+    }
+}

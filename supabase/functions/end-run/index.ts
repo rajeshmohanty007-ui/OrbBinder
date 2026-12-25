@@ -1,7 +1,13 @@
-import { NICKNAME_RE, UUID_RE } from "../_shared/config.ts";
+import { getClientIpHash } from "../_shared/auth.ts";
+import {
+    END_RUN_RATE_LIMIT,
+    RATE_LIMIT_WINDOW_SECONDS,
+    UUID_RE
+} from "../_shared/config.ts";
 import { sha256Hex } from "../_shared/crypto.ts";
-import { prepareRequest } from "../_shared/handler.ts";
+import { checkRateLimit, prepareRequest } from "../_shared/handler.ts";
 import { errorResponse, jsonResponse, readJsonBody } from "../_shared/http.ts";
+import { validateNickname } from "../_shared/nickname.ts";
 
 Deno.serve(async (req: Request) => {
     try {
@@ -19,23 +25,26 @@ Deno.serve(async (req: Request) => {
         if (typeof token !== "string" || token.length === 0 || token.length > 256) {
             return errorResponse(400, "Invalid token");
         }
-        if (typeof nickname !== "string") {
-            return errorResponse(400, "Invalid nickname");
+
+        const nickResult = validateNickname(nickname);
+        if (!nickResult.ok) {
+            return errorResponse(400, nickResult.error);
         }
 
-        const cleanNickname = nickname.trim();
-        if (!NICKNAME_RE.test(cleanNickname)) {
-            return errorResponse(
-                400,
-                "Nickname must be 3-16 characters (letters, digits, space, _ or -)"
-            );
-        }
+        const ipHash = await getClientIpHash(req, ctx.config.ipHashSecret);
+        const rateLimitErr = await checkRateLimit(
+            ctx.supabase,
+            `end_run:${ipHash}`,
+            END_RUN_RATE_LIMIT,
+            RATE_LIMIT_WINDOW_SECONDS
+        );
+        if (rateLimitErr) return rateLimitErr;
 
         const tokenHash = await sha256Hex(token);
         const { data, error } = await ctx.supabase.rpc("end_run_atomic", {
             p_run_id: runId,
             p_token_hash: tokenHash,
-            p_nickname: cleanNickname
+            p_nickname: nickResult.nickname
         });
 
         if (error) {

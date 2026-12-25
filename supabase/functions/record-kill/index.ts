@@ -1,6 +1,12 @@
-import { MIN_KILL_INTERVAL_SECONDS, UUID_RE } from "../_shared/config.ts";
+import { getClientIpHash } from "../_shared/auth.ts";
+import {
+    MIN_KILL_INTERVAL_SECONDS,
+    RATE_LIMIT_WINDOW_SECONDS,
+    RECORD_KILL_RATE_LIMIT,
+    UUID_RE
+} from "../_shared/config.ts";
 import { sha256Hex } from "../_shared/crypto.ts";
-import { prepareRequest } from "../_shared/handler.ts";
+import { checkRateLimit, prepareRequest } from "../_shared/handler.ts";
 import { errorResponse, jsonResponse, readJsonBody } from "../_shared/http.ts";
 
 Deno.serve(async (req: Request) => {
@@ -27,6 +33,15 @@ Deno.serve(async (req: Request) => {
         ) {
             return errorResponse(400, "Invalid killNumber");
         }
+
+        const ipHash = await getClientIpHash(req, ctx.config.ipHashSecret);
+        const rateLimitErr = await checkRateLimit(
+            ctx.supabase,
+            `record_kill:${ipHash}`,
+            RECORD_KILL_RATE_LIMIT,
+            RATE_LIMIT_WINDOW_SECONDS
+        );
+        if (rateLimitErr) return rateLimitErr;
 
         const tokenHash = await sha256Hex(token);
         const { data, error } = await ctx.supabase.rpc("record_run_kill", {

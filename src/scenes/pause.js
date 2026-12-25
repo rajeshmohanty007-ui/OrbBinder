@@ -164,7 +164,7 @@ export default class PauseScene extends Phaser.Scene {
         if (isEndless) {
             const kills = gs?.endlessKills ?? ui?.endlessKills ?? 0;
             const cycle = getCycleNumber(kills);
-            infoParts.push(`Kills ${kills}, Cycle ${cycle}`);
+            infoParts.push(`Kills ${kills}, Wave ${cycle}`);
             if (coins !== null) infoParts.push(`Coins: ${coins}`);
         } else {
             if (levelNum !== null) infoParts.push(`Level ${levelNum}`);

@@ -2,6 +2,8 @@ import Phaser from "phaser";
 import { colors, textStyles, spacing, makeText } from "./theme.js";
 import { getSetting, setSetting } from "./settings.js";
 import { makeButton } from "./uiKit.js";
+import { clearProgressionStorage } from "../data/progression.js";
+import { endlessSync } from "../net/endlessSync.js";
 import audioManager from "../systems/audioManager.js";
 
 /**
@@ -165,12 +167,15 @@ export function buildSettingsContent(scene, container, w, h, opts = {}) {
         h: 44,
         variant: "danger",
         onClick: () => {
+            clearProgressionStorage();
             try {
-                localStorage.removeItem("level");
                 localStorage.removeItem("ob_records");
             } catch {
                 // Ignore storage errors
             }
+            endlessSync.resetAll();
+            scene.events?.emit("progress-reset");
+            opts.onProgressReset?.();
             confirmGroup.setVisible(false);
             resetBtn.setVisible(true);
             statusText.setText("Progress cleared.");

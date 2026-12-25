@@ -10,6 +10,9 @@ export const MAX_BODY_BYTES = 8192;
 export const MIN_KILL_INTERVAL_SECONDS = 4;
 
 export const START_RUN_RATE_LIMIT = 20;
+export const RECORD_KILL_RATE_LIMIT = 1500;
+export const END_RUN_RATE_LIMIT = 60;
+export const LEADERBOARD_RATE_LIMIT = 120;
 export const FEEDBACK_RATE_LIMIT = 5;
 export const RATE_LIMIT_WINDOW_SECONDS = 3600;
 export const LEADERBOARD_LIMIT = 20;

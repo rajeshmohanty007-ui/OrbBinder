@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { startRun, recordKill, endRun } from "./api.js";
+import { NICKNAME_RE, validateNickname } from "./nickname.js";
 import { generateLocalSeed } from "../data/endlessGenerator.js";
 import { isEndlessUnlocked } from "../data/progression.js";
 import {
@@ -16,7 +17,9 @@ import {
 
 const KILL_INTERVAL_MS = 4500;
 const RETRY_BACKOFF_MS = [4500, 6000, 10000, 15000];
-export const NICKNAME_RE = /^[A-Za-z0-9 _-]{3,16}$/;
+const SYNC_WAIT_TIMEOUT_MS = 15000;
+const MAX_WAIT_FAILURES = 2;
+export { NICKNAME_RE };
 
 class EndlessSyncManager extends Phaser.Events.EventEmitter {
     constructor() {
@@ -25,6 +28,8 @@ class EndlessSyncManager extends Phaser.Events.EventEmitter {
         this._timer = null;
         this._run = null;
         this._resumed = false;
+        this._lastSyncError = null;
+        this._lastSyncStatus = 0;
     }
 
     _clearTimer() {
@@ -92,14 +97,37 @@ class EndlessSyncManager extends Phaser.Events.EventEmitter {
         }
     }
 
+    cancelStart() {
+        this._clearTimer();
+        this._gen += 1;
+    }
+
+    resetAll() {
+        this._clearTimer();
+        this._gen += 1;
+        deleteEndlessSave();
+        clearEndlessPending();
+        this._run = null;
+        this._resumed = false;
+        this._lastSyncError = null;
+        this._lastSyncStatus = 0;
+        this.emit("sync-updated", this.getStatus());
+    }
+
     async startNewRun() {
         if (!isEndlessUnlocked()) return null;
         this._clearTimer();
         this._gen += 1;
+        const gen = this._gen;
+        this._lastSyncError = null;
+        this._lastSyncStatus = 0;
         clearEndlessPending();
         deleteEndlessSave();
 
         const res = await startRun();
+        if (gen !== this._gen) {
+            return null;
+        }
         const now = Date.now();
 
         let save;
@@ -325,6 +353,8 @@ class EndlessSyncManager extends Phaser.Events.EventEmitter {
         if (res.ok) {
             this._run.confirmedKills = killNumber;
             this._run.retryCount = 0;
+            this._lastSyncError = null;
+            this._lastSyncStatus = 200;
             this._persistSyncProgress();
             this.emit("sync-updated", this.getStatus());
 
@@ -346,57 +376,112 @@ class EndlessSyncManager extends Phaser.Events.EventEmitter {
         }
 
         // Network error, timeout (status 0), 429, or 5xx: retry same killNumber later
+        this._lastSyncStatus = res.status ?? 0;
+        this._lastSyncError = res.error || "Score sync is unavailable right now. Please try again later.";
         this._run.retryCount = (this._run.retryCount || 0) + 1;
         const backoff = RETRY_BACKOFF_MS[Math.min(this._run.retryCount - 1, RETRY_BACKOFF_MS.length - 1)];
         this._persistSyncProgress();
         this.emit("sync-updated", this.getStatus());
+        this.emit("sync-retry-failed", {
+            status: this._lastSyncStatus,
+            error: this._lastSyncError,
+            retryCount: this._run.retryCount
+        });
         this._scheduleNext(backoff);
     }
 
-    async waitForKillsConfirmed() {
+    async waitForKillsConfirmed({ timeoutMs = SYNC_WAIT_TIMEOUT_MS } = {}) {
         if (!this._run) return { ok: false, unranked: true };
         if (!this._run.ranked) return { ok: false, unranked: true };
         if (this._run.confirmedKills >= this._run.kills) return { ok: true, unranked: false };
 
-        this._scheduleNext();
+        const runId = this._run.runId;
+        this._run.retryCount = 0;
+        this._lastSyncError = null;
+        this._lastSyncStatus = 0;
+        this._scheduleNext(0);
 
         return new Promise((resolve) => {
-            const cleanup = () => {
+            let lastConfirmed = this._run?.confirmedKills ?? 0;
+            let failuresDuringWait = 0;
+            let stallTimer = null;
+
+            const finish = (result) => {
+                if (stallTimer !== null) {
+                    clearTimeout(stallTimer);
+                    stallTimer = null;
+                }
                 this.off("sync-idle", onIdle);
                 this.off("sync-updated", onUpdated);
                 this.off("run-unranked", onUnranked);
+                this.off("sync-retry-failed", onRetryFailed);
+                resolve(result);
             };
+
+            const resetStallTimer = () => {
+                if (stallTimer !== null) {
+                    clearTimeout(stallTimer);
+                }
+                stallTimer = setTimeout(() => {
+                    const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+                    finish({
+                        ok: false,
+                        unranked: false,
+                        timedOut: true,
+                        status: this._lastSyncStatus || 0,
+                        error: this._lastSyncError || (isOffline
+                            ? "Can't connect. Check your internet and try again."
+                            : "That took too long. Please try again.")
+                    });
+                }, timeoutMs);
+            };
+
             const onIdle = () => {
-                cleanup();
-                resolve({ ok: true, unranked: false });
+                finish({ ok: true, unranked: false });
             };
             const onUnranked = () => {
-                cleanup();
-                resolve({ ok: false, unranked: true });
+                finish({ ok: false, unranked: true });
             };
             const onUpdated = (status) => {
-                if (!status.ranked) {
-                    cleanup();
-                    resolve({ ok: false, unranked: true });
+                if (!status.ranked || status.runId !== runId) {
+                    finish({ ok: false, unranked: true });
                 } else if (status.confirmedKills >= status.kills) {
-                    cleanup();
-                    resolve({ ok: true, unranked: false });
+                    finish({ ok: true, unranked: false });
+                } else if (status.confirmedKills > lastConfirmed) {
+                    lastConfirmed = status.confirmedKills;
+                    failuresDuringWait = 0;
+                    resetStallTimer();
                 }
             };
+            const onRetryFailed = ({ status, error }) => {
+                failuresDuringWait += 1;
+                const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+                if (isOffline || failuresDuringWait >= MAX_WAIT_FAILURES) {
+                    finish({
+                        ok: false,
+                        unranked: false,
+                        status: status ?? 0,
+                        error: error || "Can't connect. Check your internet and try again."
+                    });
+                }
+            };
+
+            resetStallTimer();
             this.on("sync-idle", onIdle);
             this.on("sync-updated", onUpdated);
             this.on("run-unranked", onUnranked);
+            this.on("sync-retry-failed", onRetryFailed);
         });
     }
 
     async submitRunScore(nickname) {
-        const trimmed = typeof nickname === "string" ? nickname.trim() : "";
-        if (!NICKNAME_RE.test(trimmed)) {
+        const nickResult = validateNickname(nickname);
+        if (!nickResult.ok) {
             return {
                 ok: false,
                 status: 400,
                 data: null,
-                error: "Nickname must be 3-16 characters (letters, digits, space, _ or -)"
+                error: nickResult.error
             };
         }
         if (!this._run || !this._run.ranked || !this._run.runId || !this._run.token) {
@@ -412,7 +497,26 @@ class EndlessSyncManager extends Phaser.Events.EventEmitter {
         const runId = this._run.runId;
         const token = this._run.token;
         const waitRes = await this.waitForKillsConfirmed();
-        if (!waitRes.ok || !this._run || this._run.runId !== runId || !this._run.ranked) {
+        if (!waitRes.ok) {
+            if (waitRes.unranked || !this._run || this._run.runId !== runId || !this._run.ranked) {
+                return {
+                    ok: false,
+                    status: 0,
+                    data: null,
+                    unranked: true,
+                    error: "Run became unranked"
+                };
+            }
+            return {
+                ok: false,
+                status: waitRes.status ?? 0,
+                data: null,
+                unranked: false,
+                error: waitRes.error || "Score sync is unavailable right now. Please try again later."
+            };
+        }
+
+        if (!this._run || this._run.runId !== runId || !this._run.ranked) {
             return {
                 ok: false,
                 status: 0,
@@ -422,7 +526,7 @@ class EndlessSyncManager extends Phaser.Events.EventEmitter {
             };
         }
 
-        const res = await endRun(runId, token, trimmed);
+        const res = await endRun(runId, token, nickResult.nickname);
         if (res.ok) {
             clearEndlessPending();
             if (this._run && this._run.runId === runId) {

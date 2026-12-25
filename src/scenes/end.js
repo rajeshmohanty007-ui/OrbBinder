@@ -8,8 +8,9 @@ import { gameState } from "../data/gameState.js";
 import balance from "../data/balance.json";
 import { getCycleNumber } from "../data/endlessGenerator.js";
 import { deleteEndlessSave } from "../data/endlessStorage.js";
-import { endlessSync, NICKNAME_RE } from "../net/endlessSync.js";
-import { isEndlessUnlocked } from "../data/progression.js";
+import { endlessSync } from "../net/endlessSync.js";
+import { validateNickname } from "../net/nickname.js";
+import { getClearedLevel, isEndlessUnlocked } from "../data/progression.js";
 import audioManager from "../systems/audioManager.js";
 
 const STAR_2_HP_PCT = 35;
@@ -131,11 +132,10 @@ export default class EndScene extends Phaser.Scene {
         const enemyElement = this.endStats.enemyElement ?? gameState.enemy?.element ?? null;
 
         if (isWin) {
-            // Keep existing win-path save logic exactly
+            // Keep existing win-path save logic
             try {
                 const clearedLevel = Number(this.level);
-                const savedLevel = Number(localStorage.getItem("level"));
-                const currentSaved = Number.isFinite(savedLevel) ? savedLevel : 0;
+                const currentSaved = getClearedLevel();
                 if (Number.isFinite(clearedLevel) && clearedLevel > currentSaved) {
                     localStorage.setItem("level", clearedLevel);
                 }
@@ -569,9 +569,11 @@ export default class EndScene extends Phaser.Scene {
                 const save = await endlessSync.startNewRun();
                 if (!isSceneAlive()) return;
                 if (!save) {
+                    isStartingNewRun = false;
                     this.goToStart();
                     return;
                 }
+                isStartingNewRun = false;
                 this.scene.stop("GameScene");
                 this.scene.stop("uiScene");
                 this.scene.start("GameScene", { endless: true, save });
@@ -602,7 +604,7 @@ export default class EndScene extends Phaser.Scene {
         let onIntroReady = () => {};
 
         if (canSubmitInitially) {
-            const statsLabel = makeText(this, 0, -96, `Kills: ${kills}  •  Cycle: ${cycle}`, "number", {
+            const statsLabel = makeText(this, 0, -96, `Kills: ${kills}  •  Wave: ${cycle}`, "number", {
                 fontSize: "18px",
                 color: colors.highlight
             }).setOrigin(0.5);
@@ -743,8 +745,8 @@ export default class EndScene extends Phaser.Scene {
             const updateUI = () => {
                 if (!isSceneAlive() || isStartingNewRun) return;
                 const sync = endlessSync.getStatus();
-                const trimmed = input.value.trim();
-                const isValidNick = NICKNAME_RE.test(trimmed);
+                const nickCheck = validateNickname(input.value);
+                const isValidNick = nickCheck.ok;
 
                 if (flowState !== "submitted" && flowState !== "skipped" && !sync.ranked) {
                     flowState = "unranked";
@@ -770,7 +772,7 @@ export default class EndScene extends Phaser.Scene {
                                 : "3-16 chars: letters, digits, space, _ or -"
                         );
                     } else if (!isValidNick) {
-                        statusMsg.setColor(colors.danger).setText("Use 3-16 chars: letters, digits, space, _ or -");
+                        statusMsg.setColor(colors.danger).setText(nickCheck.error);
                     } else {
                         statusMsg.setColor(colors.muted).setText(
                             sync.confirmedKills < kills
@@ -811,8 +813,8 @@ export default class EndScene extends Phaser.Scene {
                 if (flowState === "syncing" || flowState === "submitted" || flowState === "skipped" || isStartingNewRun) {
                     return;
                 }
-                const trimmed = input.value.trim();
-                if (!NICKNAME_RE.test(trimmed)) {
+                const nickCheck = validateNickname(input.value);
+                if (!nickCheck.ok) {
                     updateUI();
                     return;
                 }
@@ -822,7 +824,7 @@ export default class EndScene extends Phaser.Scene {
                 lastError = "";
                 updateUI();
 
-                const res = await endlessSync.submitRunScore(trimmed);
+                const res = await endlessSync.submitRunScore(nickCheck.nickname);
                 if (!isSceneAlive() || mySeq !== submitSeq) return;
 
                 if (res.ok) {
@@ -880,6 +882,10 @@ export default class EndScene extends Phaser.Scene {
             endlessSync.on("run-unranked", onSyncEvent);
 
             cleanups.push(() => {
+                if (isStartingNewRun) {
+                    isStartingNewRun = false;
+                    endlessSync.cancelStart();
+                }
                 endlessSync.off("sync-updated", onSyncEvent);
                 endlessSync.off("sync-idle", onSyncEvent);
                 endlessSync.off("run-unranked", onSyncEvent);
@@ -897,7 +903,7 @@ export default class EndScene extends Phaser.Scene {
             };
             updateUI();
         } else {
-            const statsLabel = makeText(this, 0, -34, `Kills: ${kills}  •  Cycle: ${cycle}`, "number", {
+            const statsLabel = makeText(this, 0, -34, `Kills: ${kills}  •  Wave: ${cycle}`, "number", {
                 fontSize: "20px",
                 color: colors.highlight
             }).setOrigin(0.5);

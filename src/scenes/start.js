@@ -381,8 +381,7 @@ export default class StartScene extends Phaser.Scene {
             }
         }).setDepth(10));
 
-        const endlessUnlocked = isEndlessUnlocked();
-        const endlessBtn = addHoverPop(makeButton(this, menuX, 244, 'Endless Mode', {
+        this.endlessBtn = addHoverPop(makeButton(this, menuX, 244, 'Endless Mode', {
             w: btnW,
             h: 48,
             variant: 'secondary',
@@ -392,12 +391,12 @@ export default class StartScene extends Phaser.Scene {
                 if (!isEndlessUnlocked()) {
                     audioManager.playSfx(this, 'ui_error');
                     this.tweens.add({
-                        targets: endlessBtn,
+                        targets: this.endlessBtn,
                         x: { from: menuX - 4, to: menuX + 4 },
                         duration: 45,
                         yoyo: true,
                         repeat: 3,
-                        onComplete: () => { endlessBtn.x = menuX; }
+                        onComplete: () => { if (this.endlessBtn) this.endlessBtn.x = menuX; }
                     });
                     this.showEndlessLockedNotice(menuX, 214);
                     return;
@@ -405,10 +404,7 @@ export default class StartScene extends Phaser.Scene {
                 this.openEndlessPopup();
             }
         }).setDepth(10));
-        if (!endlessUnlocked) {
-            endlessBtn.setAlpha(0.45);
-            endlessBtn.labelText?.setColor(colors.muted);
-        }
+        this.refreshEndlessButtonState();
 
         const howToBtn = addHoverPop(makeButton(this, menuX, 304, 'How to Play', {
             w: btnW,
@@ -469,7 +465,7 @@ export default class StartScene extends Phaser.Scene {
 
         this.startButtons = [
             startBtn,
-            endlessBtn,
+            this.endlessBtn,
             howToBtn,
             recordsBtn,
             settingsBtn,
@@ -478,6 +474,13 @@ export default class StartScene extends Phaser.Scene {
             ...(fullscreenBtn ? [fullscreenBtn] : [])
         ];
         this.startUiElements = [shade, ...this.startButtons];
+    }
+
+    refreshEndlessButtonState() {
+        if (!this.endlessBtn?.active) return;
+        const unlocked = isEndlessUnlocked();
+        this.endlessBtn.setAlpha(unlocked ? 1 : 0.45);
+        this.endlessBtn.labelText?.setColor(unlocked ? colors.text : colors.muted);
     }
 
     closePopup() {
@@ -603,9 +606,15 @@ export default class StartScene extends Phaser.Scene {
             title: 'ENDLESS MODE',
             width: 390,
             height: 290,
-            buildContent: (content, _w, _h, { isAlive }) => {
+            buildContent: (content, _w, _h, { isAlive, onCleanup }) => {
                 const existingSave = loadEndlessSave();
                 let isStarting = false;
+                onCleanup(() => {
+                    if (isStarting) {
+                        isStarting = false;
+                        endlessSync.cancelStart();
+                    }
+                });
 
                 const statusMsg = makeText(this, 0, 96, '', 'clean', {
                     fontSize: '13px',
@@ -633,6 +642,7 @@ export default class StartScene extends Phaser.Scene {
                         isStarting = false;
                         return;
                     }
+                    isStarting = false;
 
                     this.closePopup();
                     this.scene.start('GameScene', {
@@ -682,7 +692,7 @@ export default class StartScene extends Phaser.Scene {
                     this,
                     0,
                     -28,
-                    `Overwrite saved run?\n(Kills: ${savedKills}, Cycle: ${savedCycle})`,
+                    `Overwrite saved run?\n(Kills: ${savedKills}, Wave: ${savedCycle})`,
                     'clean',
                     {
                         fontSize: '14px',
@@ -1154,7 +1164,7 @@ export default class StartScene extends Phaser.Scene {
                     color: colors.muted
                 }).setOrigin(0, 0.5);
                 const endlessStr = rec.endlessBestKills > 0
-                    ? `${rec.endlessBestKills} (Cycle ${getCycleNumber(rec.endlessBestKills)})`
+                    ? `${rec.endlessBestKills} (Wave ${getCycleNumber(rec.endlessBestKills)})`
                     : '-';
                 const endlessVal = makeText(this, 108, -158, endlessStr, 'number', {
                     fontSize: '14px',
@@ -1442,8 +1452,12 @@ export default class StartScene extends Phaser.Scene {
             window.addEventListener('orientationchange', onResize);
         }
 
+        const onProgressReset = () => this.refreshEndlessButtonState();
+        this.events.on('progress-reset', onProgressReset);
+
         this.events.once('shutdown', () => {
             this.closePopup();
+            this.events.off('progress-reset', onProgressReset);
             this.input.keyboard?.off('keydown-ESC', onEsc);
             this.scale.off('resize', onResize);
             if (this.onFullscreenChange) {

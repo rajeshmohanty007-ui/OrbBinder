@@ -735,7 +735,7 @@ export default class uiScene extends Phaser.Scene {
                 this,
                 0,
                 0,
-                `Kills ${this.endlessKills}, Cycle ${this.endlessCycle}`,
+                `Kills ${this.endlessKills}, Wave ${this.endlessCycle}`,
                 "clean",
                 {
                     fontSize: isTouch ? "13px" : "12px",
@@ -769,7 +769,7 @@ export default class uiScene extends Phaser.Scene {
                 this.endlessCycle = getCycleNumber(kills);
             }
             this.endlessRanked = typeof ranked === "boolean" ? ranked : endlessSync.isRanked();
-            this.endlessHudText?.setText(`Kills ${this.endlessKills}, Cycle ${this.endlessCycle}`);
+            this.endlessHudText?.setText(`Kills ${this.endlessKills}, Wave ${this.endlessCycle}`);
             this.unrankedHudPanel?.setVisible(!this.endlessRanked);
         };
 
@@ -954,6 +954,9 @@ export default class uiScene extends Phaser.Scene {
                 this.events.off('core_selected', this.onPartSelected);
                 this.events.off('particle_selected', this.onPartSelected);
             }
+            if (this.onSceneOver) {
+                this.events.off('scene-over', this.onSceneOver);
+            }
             if (this.onEmptySpaceTap) {
                 this.input.off?.('pointerdown', this.onEmptySpaceTap);
             }
@@ -1019,13 +1022,14 @@ export default class uiScene extends Phaser.Scene {
             this.refreshCombatHUD();
         };
 
-        this.events.on('scene-over', (coins) => {
+        this.onSceneOver = (coins) => {
             if (!this.sys?.isActive() || this.isGameEnding) return;
             this.coinCount = coins;
             this.coinText.setText(String(this.coinCount));
             this.endCombat();
             this.statusSystem.updateStatus(gameState.player, this.playerStatusBox);
-        });
+        };
+        this.events.on('scene-over', this.onSceneOver);
 
         this.onPartSelected = (coins) => {
             this.coinCount = coins;

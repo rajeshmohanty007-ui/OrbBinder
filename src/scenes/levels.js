@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { getLevel, getLevelRules, levels } from "../data/levelLoader.js";
+import { getClearedLevel } from "../data/progression.js";
 import LevelsBackdrop from "../systems/LevelsBackdrop.js";
 import { getRecords } from "../ui/records.js";
 import { makeButton } from "../ui/uiKit.js";
@@ -87,15 +88,7 @@ export default class LevelsScene extends Phaser.Scene {
         const stepX = 140;
         const stepY = 140;
 
-        let currentLevel = 0;
-        try {
-            const parsedLevel = Number(localStorage.getItem("level"));
-            if (Number.isFinite(parsedLevel)) {
-                currentLevel = parsedLevel;
-            }
-        } catch {
-            currentLevel = 0;
-        }
+        const currentLevel = getClearedLevel();
         const records = getRecords();
 
         for (let i = 1; i <= 10; i++) {

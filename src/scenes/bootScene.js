@@ -42,24 +42,18 @@ export default class BootScene extends Phaser.Scene {
         });
 
         // --- Start Scene Assets ---
-        this.load.image("start", 'assets/UI/st.png');
-        this.load.image("char", 'assets/UI/ch.png');
         this.load.image("settings", 'assets/UI/se.png');
         this.load.image("trophy", 'assets/UI/tr.png');
         this.load.image("feedback", 'assets/UI/fb.png');
-        this.load.image("resume", 'assets/UI/pl.png');
         this.load.image("back", 'assets/UI/Back.png');
         this.load.image("levelStone", 'assets/UI/level_stone.png');
         this.load.image("levelLockStone", 'assets/UI/level_lock_stone.png');
-        this.load.image('bg', 'assets/UI/bg.png');
         this.load.image('menuBg', 'assets/UI/menu_bg.png');
         this.load.spritesheet('hero_menu_idle', 'assets/sprites/hero_menu_idle.png', { frameWidth: 224, frameHeight: 224 });
         this.load.spritesheet('menu_fire', 'assets/sprites/menu_fire.png', { frameWidth: 56, frameHeight: 72 });
         this.load.spritesheet('menu_water', 'assets/sprites/menu_water.png', { frameWidth: 232, frameHeight: 72 });
 
         // --- Game Scene Assets ---
-        this.load.image('dun-gr', 'assets/tiles/dun-ground.png');
-        this.load.image('dun-bg', 'assets/tiles/bg2.png');
         this.load.spritesheet('hero', 'assets/sprites/warrior-sps.png', { frameWidth: 48, frameHeight: 48 });
         ['fire', 'water', 'wind', 'earth'].forEach((el) => {
             this.load.spritesheet(`creeper_${el}`, `assets/sprites/enemies/sprites/creeper_${el}.png`, { frameWidth: 64, frameHeight: 64 });
@@ -98,17 +92,10 @@ export default class BootScene extends Phaser.Scene {
         this.load.spritesheet('pauseCoin', 'assets/UI/pauseCoin.png', { frameWidth: 32, frameHeight: 32 });
         this.load.image('coin_new', 'assets/UI/coin_new.png');
         this.load.spritesheet('AoE', 'assets/UI/AoE.png', { frameWidth: 64, frameHeight: 64 });
-        this.load.image('highlighter', 'assets/UI/highlighter.png');
 
-        this.load.image('beamMaker', 'assets/UI/BeamMaker.png');
         this.load.image('refreshBtn', 'assets/UI/RefreshBtn.png');
         this.load.atlas('beamSheet', 'assets/UI/beamSheet.png', 'assets/UI/beamSheet.json');
         this.cache.json.add('db', db);
-
-        // --- Pause Scene Assets ---
-        this.load.image('exit', 'assets/UI/exit.png');
-        this.load.image('potion', 'assets/UI/potion.png');
-        this.load.image('resume2', 'assets/UI/forW.png');
 
         // --- Shared UI Kit Assets ---
         this.load.image('panel_stone', 'assets/UI/kit/panel_stone.png');

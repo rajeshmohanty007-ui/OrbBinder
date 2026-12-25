@@ -381,6 +381,9 @@ export default class GameScene extends Phaser.Scene {
 
         //UI Scene Events
         const uiScene = this.scene.get('uiScene');
+        if (this.onSceneOverHandler) {
+            uiScene.events.off('scene-over', this.onSceneOverHandler);
+        }
         this.onSceneOverHandler = () => {
             if (!this.sys?.isActive() || gameState.player.health <= 0 || uiScene.isGameEnding) return;
             this.index++;
@@ -389,7 +392,6 @@ export default class GameScene extends Phaser.Scene {
                 this.cameraSystem.resetCamera();
             }
         };
-        uiScene.events.off('scene-over');
         uiScene.events.on('scene-over', this.onSceneOverHandler);
         this.onBeamPartSelectedHandler = () => {
             if (!this.sys?.isActive() || !this.hero?.active || gameState.player.health <= 0 || uiScene.isGameEnding) return;
@@ -401,6 +403,9 @@ export default class GameScene extends Phaser.Scene {
         uiScene.events.on('particle_selected', this.onBeamPartSelectedHandler);
 
         this.enemyReact = new EnemyReact(this);
+        if (this.onEnemyTurnHandler) {
+            uiScene.events.off('Enemy-turn', this.onEnemyTurnHandler);
+        }
         this.onEnemyTurnHandler = async () => {
             if (this.hero?.active && (this.heroState === 'beam-make' || this.heroState === 'beam-fire')) {
                 this.hero.play('idle', true);
@@ -417,7 +422,6 @@ export default class GameScene extends Phaser.Scene {
             }
             this.enemyReact.Attack(this.enemySprite);
         };
-        uiScene.events.off('Enemy-turn');
         uiScene.events.on('Enemy-turn', this.onEnemyTurnHandler);
         this.onEnemyAttackOverHandler = () => {
             if (!this.sys?.isActive() || !this.enemySprite?.active || gameState.player.health <= 0 || uiScene.isGameEnding) return;
